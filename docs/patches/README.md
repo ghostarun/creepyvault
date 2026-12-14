@@ -1,0 +1,18 @@
+# CreepyVault Patch Update Logs & Release Process
+
+This directory stores detailed per-version engineering patch logs for every **CreepyVault** release.
+
+## Patch Index
+
+| Version | Date | Scope | Git Tag | Patch Log |
+| :---: | :---: | :--- | :---: | :--- |
+| **v1.0.0** | 2026-12-14 | Initial Offline Alt-Account Vault, Dual Unlock Modes (Passphrase + DPAPI), Safe Switch & Auto-Wipe Clipboard | `v1.0.0` | [v1.0.0-initial-release.md](./v1.0.0-initial-release.md) |
+
+---
+
+## Mandatory Release & Version Control Workflow
+
+1. **Bump SemVer (`MAJOR.MINOR.PATCH`)** in `src/CreepyVault/CreepyVault.csproj` and `CHANGELOG.md`.
+2. **Update Changelogs:** Add an entry to `creepyvault/CHANGELOG.md`, create `creepyvault/docs/patches/vX.Y.Z-<slug>.md`, update this index table, and update the root `CHANGELOG.md` fleet matrix.
+3. **Verify (only when no game is running):** Run `.\scripts\build-release.ps1 -Version X.Y.Z` (`14/14` PASS, `0` network refs, updated `release/SHA256SUMS.txt`).
+4. **Commit & Tag:** `git commit -m "release(vX.Y.Z): <summary>"` and `git tag -a vX.Y.Z -m "CreepyVault vX.Y.Z"`, then `git push origin main --tags`.
