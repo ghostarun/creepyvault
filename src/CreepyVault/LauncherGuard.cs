@@ -145,7 +145,7 @@ internal static class LauncherGuard
 
         string[] launcherProcesses = account.Platform == AccountPlatform.BattleNet
             ? ["Battle.net"]
-            : ["RiotClientUx", "RiotClientUxRender", "RiotClientServices"];
+            : ["Riot Client", "RiotClientUx", "RiotClientUxRender", "RiotClientServices", "RiotClientCrashHandler"];
 
         CloseProcessesGracefully(launcherProcesses);
 

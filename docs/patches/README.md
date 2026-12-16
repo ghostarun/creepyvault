@@ -6,6 +6,7 @@ This directory stores detailed per-version engineering patch logs for every **Cr
 
 | Version | Date | Scope | Git Tag | Patch Log |
 | :---: | :---: | :--- | :---: | :--- |
+| **v1.1.2** | 2026-12-17 | Fix Riot Client Clean Close & Relaunch (`Riot Client.exe` Process Name) | `v1.1.2` | [v1.1.2-riot-client-process-close.md](./v1.1.2-riot-client-process-close.md) |
 | **v1.1.1** | 2026-12-17 | Fix Back-to-Back Battle.net Log Snapshot Race, UI-Thread Focus & Multi-Monitor Click Precision | `v1.1.1` | [v1.1.1-bnet-log-snapshot-and-focus-fix.md](./v1.1.1-bnet-log-snapshot-and-focus-fix.md) |
 | **v1.1.0** | 2026-12-17 | 1-Click Battle.net Auto-Login (UnifiedAuth Log-Synced + Foreground-Verified) & Custom CreepyVault Icon | `v1.1.0` | [v1.1.0-bnet-auto-login-and-logo.md](./v1.1.0-bnet-auto-login-and-logo.md) |
 | **v1.0.1** | 2026-12-17 | Fix Battle.net UnifiedAuth Cached Login Screen & Copy-Login-First Safe Switch Flow | `v1.0.1` | [v1.0.1-bnet-unifiedauth-reset.md](./v1.0.1-bnet-unifiedauth-reset.md) |

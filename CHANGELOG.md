@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.1.2] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.1.2-riot-client-process-close.md`](./docs/patches/v1.1.2-riot-client-process-close.md) · **Git tag:** `v1.1.2`
+
+### Fixed
+- **Riot Client Process Name (`LauncherGuard.cs`):** Added modern `"Riot Client"` (`Riot Client.exe`) and `"RiotClientCrashHandler"` alongside `"RiotClientServices"` / legacy `"RiotClientUx"` / `"RiotClientUxRender"` so `Safe Switch` cleanly closes and relaunches Riot Client without touching Vanguard (`vgc`/`vgk`).
+
+### Verification
+- `.\scripts\build-release.ps1 -Version 1.1.2`: **`19/19` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.1.1] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.1.1-bnet-log-snapshot-and-focus-fix.md`](./docs/patches/v1.1.1-bnet-log-snapshot-and-focus-fix.md) · **Git tag:** `v1.1.1`
