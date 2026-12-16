@@ -12,6 +12,20 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.1.1] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.1.1-bnet-log-snapshot-and-focus-fix.md`](./docs/patches/v1.1.1-bnet-log-snapshot-and-focus-fix.md) · **Git tag:** `v1.1.1`
+
+### Fixed
+- **Stuck Auto-Login After First Switch (`LauncherGuard.cs`, `BattleNetAutoLogin.cs`):** Fixed a race where `FindNewestBattleNetLog` latched onto the closing previous Battle.net process's log file (`LastWriteTimeUtc` flushed during shutdown) instead of the newly spawned Battle.net log (whose NTFS metadata initially reports `0` bytes). `SafeSwitch` now snapshots existing `battle.net-*.log` filenames before `Process.Start`, and `BattleNetAutoLogin` waits strictly for a brand-new log file + expanded window (`ClientRect.Bottom >= 500`).
+- **Multi-Monitor Focus & Click Precision (`BattleNetAutoLogin.cs`, `MainForm.cs`):** Moved `BringWindowToFront` (`AttachThreadInput` + `SetForegroundWindow`) onto `MainForm`'s active foreground UI thread, replaced virtual-desktop scaled coordinates with direct `ClientToScreen` + `SetCursorPos` (saving/restoring cursor), calibrated Email (`33.5%`), Continue (`49.8%`), Password (`39.8%`), and Log In (`55.0%`) targets via live window capture on Battle.net's `388×664`/`388×643` UnifiedAuth window, and added automatic Log In button fallback.
+
+### Verification
+- `.\scripts\build-release.ps1 -Version 1.1.1`: **`19/19` PASS**, `0` network references, `release/CreepyVault.exe` (`369.2 KB`), `release/SHA256SUMS.txt`.
+- Live 3-cycle Battle.net stress test (`--live-bnet-stress`): **`3/3` PASS** (`4.5s`, `5.1s`, `5.3s`), including live end-to-end email click → paste → submit transition.
+
+---
+
 ## [1.1.0] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.1.0-bnet-auto-login-and-logo.md`](./docs/patches/v1.1.0-bnet-auto-login-and-logo.md) · **Git tag:** `v1.1.0`

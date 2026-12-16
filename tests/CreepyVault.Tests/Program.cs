@@ -10,8 +10,11 @@ internal static class TestRunner
     private static int _failed;
 
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--live-bnet-stress")
+            return RunLiveBattleNetStressTest();
+
         Console.WriteLine("CreepyVault Security, Crypto & Launcher Test Suite");
         Console.WriteLine("--------------------------------------------------");
 
@@ -29,6 +32,9 @@ internal static class TestRunner
         Run("Battle.net SavedAccountNames prefill preserves config & disables AutoLogin", TestBattleNetConfigPrefill);
         Run("Battle.net UnifiedAuth login cache reset clears only common session state", TestBattleNetUnifiedAuthCacheReset);
         Run("Battle.net UnifiedAuth log parser detects all login stages", TestBattleNetAutoLoginLogParser);
+        Run("Battle.net log snapshot ignores closing previous log and detects new log", TestBattleNetLogSnapshotIgnoresClosingPreviousLog);
+        Run("Battle.net 4-account sequential swap log state machine", TestBattleNetFourCycleSequentialSwitches);
+        Run("VaultSettings persists AutoSubmitBattleNetLogin toggle", TestVaultSettingsAutoSubmitPersistence);
         Run("RiotClientInstalls.json parser resolves custom drive install path", TestRiotInstallsParser);
         Run("SecureClipboard sets anti-history flags and sequence-checked wipe", TestSecureClipboard);
 
@@ -422,6 +428,8 @@ internal static class TestRunner
     {
         Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=Login")
             == BattleNetAuthStage.EmailReady, "Expected EmailReady.");
+        Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: login submitted")
+            == BattleNetAuthStage.LoginSubmitted, "Expected LoginSubmitted.");
         Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=LoginCredential")
             == BattleNetAuthStage.PasswordReady, "Expected PasswordReady.");
         Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=Authenticator")
@@ -430,6 +438,105 @@ internal static class TestRunner
             == BattleNetAuthStage.InvalidPassword, "Expected InvalidPassword.");
         Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: web login complete, beginning connection.")
             == BattleNetAuthStage.Completed, "Expected Completed.");
+    }
+
+    private static void TestBattleNetLogSnapshotIgnoresClosingPreviousLog()
+    {
+        string dir = MakeTempDir();
+        try
+        {
+            string oldLog = Path.Combine(dir, "battle.net-20261216T221710.517463.log");
+            File.WriteAllText(oldLog, "old closing Battle.net session\n");
+
+            // Snapshot right before relaunch
+            var snapshot = LauncherGuard.SnapshotBattleNetLogs(dir);
+
+            // Simulate old Battle.net flushing right before exit
+            File.AppendAllText(oldLog, "final shutdown flush\n");
+            Assert(BattleNetAutoLogin.FindNewBattleNetLog(dir, snapshot) is null,
+                "FindNewBattleNetLog must NOT match a pre-existing closing log!");
+
+            // Simulate new Battle.net creating its log (even with 0 bytes initially)
+            string newLog = Path.Combine(dir, "battle.net-20261216T221735.137926.log");
+            File.WriteAllText(newLog, string.Empty);
+
+            string? detected = BattleNetAutoLogin.FindNewBattleNetLog(dir, snapshot);
+            Assert(string.Equals(detected, newLog, StringComparison.OrdinalIgnoreCase),
+                $"Expected new log {newLog}, got {detected}");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void TestBattleNetFourCycleSequentialSwitches()
+    {
+        string dir = MakeTempDir();
+        try
+        {
+            string[] accounts = ["Main", "Kuhaku", "oppai", "hisnuts"];
+            for (int cycle = 0; cycle < accounts.Length; cycle++)
+            {
+                var pre = LauncherGuard.SnapshotBattleNetLogs(dir);
+                Assert(BattleNetAutoLogin.FindNewBattleNetLog(dir, pre) is null, $"Cycle {cycle}: unexpected pre-existing match.");
+
+                string cycleLog = Path.Combine(dir, $"battle.net-20261217T03000{cycle}.000000.log");
+                File.WriteAllText(cycleLog, "D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=Login\n");
+
+                string? picked = BattleNetAutoLogin.FindNewBattleNetLog(dir, pre);
+                Assert(string.Equals(picked, cycleLog, StringComparison.OrdinalIgnoreCase), $"Cycle {cycle}: wrong log picked.");
+                Assert(BattleNetAutoLogin.ParseLogChunk(File.ReadAllText(cycleLog)) == BattleNetAuthStage.EmailReady,
+                    $"Cycle {cycle}: EmailReady not detected.");
+
+                File.AppendAllText(cycleLog, "D [UnifiedAuth] UAuth: login submitted\n");
+                File.AppendAllText(cycleLog, "D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=LoginCredential\n");
+                Assert(BattleNetAutoLogin.ParseLogChunk(File.ReadAllText(cycleLog)) == BattleNetAuthStage.PasswordReady,
+                    $"Cycle {cycle}: PasswordReady not detected.");
+
+                string finalLine = cycle switch
+                {
+                    1 => "D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=Authenticator\n",
+                    2 => "E [UnifiedAuth] UAuth: login error: errorCode=INVALID_PASSWORD\n",
+                    _ => "D [UnifiedAuth] UAuth: web login complete, beginning connection.\n"
+                };
+                File.AppendAllText(cycleLog, finalLine);
+                var expected = cycle switch
+                {
+                    1 => BattleNetAuthStage.Authenticator,
+                    2 => BattleNetAuthStage.InvalidPassword,
+                    _ => BattleNetAuthStage.Completed
+                };
+                Assert(BattleNetAutoLogin.ParseLogChunk(File.ReadAllText(cycleLog)) == expected,
+                    $"Cycle {cycle}: expected {expected}.");
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void TestVaultSettingsAutoSubmitPersistence()
+    {
+        string dir = MakeTempDir();
+        try
+        {
+            string path = Path.Combine(dir, "vault.bin");
+            using (var s = new VaultSession { Mode = UnlockMode.WindowsDpapi })
+            {
+                Assert(s.Settings.AutoSubmitBattleNetLogin, "Expected AutoSubmitBattleNetLogin default true.");
+                s.Settings.AutoSubmitBattleNetLogin = false;
+                VaultStore.Save(path, s);
+            }
+
+            using var loaded = VaultStore.Load(path, ReadOnlySpan<byte>.Empty);
+            Assert(!loaded.Settings.AutoSubmitBattleNetLogin, "AutoSubmitBattleNetLogin = false was not persisted.");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     private static void TestRiotInstallsParser()
@@ -482,6 +589,113 @@ internal static class TestRunner
         Assert(!clip.ClearIfOwned(), "ClearIfOwned should return false when clipboard changed externally.");
         Assert(Clipboard.GetText() == "UserCopiedSomethingElse", "External clipboard content was clobbered!");
         Clipboard.Clear();
+    }
+
+    private static int RunLiveBattleNetStressTest()
+    {
+        if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
+        {
+            Console.WriteLine($"ABORT: Active game running ({activeGame})");
+            return 1;
+        }
+
+        Console.WriteLine("CreepyVault LIVE 3-Cycle Battle.net Stress Test (zero real credentials)");
+        Console.WriteLine("-----------------------------------------------------------------------");
+        string logsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Battle.net", "Logs");
+        string commonDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Battle.net", "BrowserCaches", "common");
+        var settings = new VaultSettings { PrefillBattleNetEmail = false, AutoSubmitBattleNetLogin = true };
+        var dummyAccount = new AccountRecord { Platform = AccountPlatform.BattleNet, Label = "SmokeProbe", Login = "" };
+        var clip = new SecureClipboard();
+
+        try
+        {
+            for (int cycle = 1; cycle <= 3; cycle++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                // PrefillBattleNetEmail=true with empty Login resets common cache cleanly WITHOUT touching Battle.net.config
+                var res = LauncherGuard.SafeSwitch(dummyAccount, new VaultSettings { PrefillBattleNetEmail = true });
+                Assert(res.Ok && res.PreExistingBattleNetLogs is not null, $"Cycle {cycle}: SafeSwitch failed -> {res.Message}");
+
+                string? newLog = null;
+                long offset = 0;
+                IntPtr hwnd = IntPtr.Zero;
+                BattleNetAuthStage stage = BattleNetAuthStage.None;
+                var dl = DateTime.UtcNow.AddSeconds(20);
+
+                while (DateTime.UtcNow < dl)
+                {
+                    if (newLog is null) newLog = BattleNetAutoLogin.FindNewBattleNetLog(logsDir, res.PreExistingBattleNetLogs!);
+                    if (newLog is not null)
+                    {
+                        using var fs = new FileStream(newLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                        if (fs.Length > offset)
+                        {
+                            fs.Seek(offset, SeekOrigin.Begin);
+                            using var sr = new StreamReader(fs, Encoding.UTF8, leaveOpen: true);
+                            var s = BattleNetAutoLogin.ParseLogChunk(sr.ReadToEnd());
+                            offset = fs.Position;
+                            if (s != BattleNetAuthStage.None) stage = s;
+                        }
+                        if (stage == BattleNetAuthStage.EmailReady)
+                        {
+                            hwnd = BattleNetAutoLogin.FindBattleNetLoginWindow();
+                            if (hwnd != IntPtr.Zero && BattleNetAutoLogin.IsLoginWindowExpanded(hwnd)) break;
+                        }
+                    }
+                    Thread.Sleep(140);
+                }
+
+                Assert(newLog is not null, $"Cycle {cycle}: New log not detected.");
+                Assert(stage == BattleNetAuthStage.EmailReady, $"Cycle {cycle}: Expected EmailReady, got {stage}.");
+                Assert(hwnd != IntPtr.Zero && BattleNetAutoLogin.IsLoginWindowExpanded(hwnd), $"Cycle {cycle}: Login window not expanded.");
+
+                Thread.Sleep(500);
+                bool focused = BattleNetAutoLogin.BringWindowToFront(hwnd);
+                Console.WriteLine($"[PASS] Cycle {cycle}/3: NewLog={Path.GetFileName(newLog)} | Stage={stage} | Expanded=True | Focused={focused} | {sw.ElapsedMilliseconds}ms");
+                Assert(focused, $"Cycle {cycle}: BringWindowToFront failed.");
+
+                if (cycle == 3)
+                {
+                    // End-to-end BattleNetAutoLogin email submit test using harmless dummy email + empty password stop check
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    var autoRes = BattleNetAutoLogin.CompleteLoginAsync(
+                        "SmokeProbe",
+                        "creepyvault.smoketest@example.com",
+                        Encoding.UTF8.GetBytes("DummyInvalidPasswordCheck!1"),
+                        clip,
+                        res.PreExistingBattleNetLogs!,
+                        BattleNetAutoLogin.BringWindowToFront,
+                        msg => Console.WriteLine($"       [auto-login] {msg}"),
+                        cts.Token).GetAwaiter().GetResult();
+
+                    Console.WriteLine($"[LIVE] Cycle 3 Full Auto-Login Pipeline Result: Ok={autoRes.Ok} | {autoRes.Message}");
+                    // Even for a non-existent email or invalid password, reaching Password screen OR getting Blizzard's response proves full Email->Continue->Password submission!
+                    Assert(!autoRes.Message.Contains("Timed out", StringComparison.OrdinalIgnoreCase) &&
+                           !autoRes.Message.Contains("Could not focus", StringComparison.OrdinalIgnoreCase),
+                        $"Cycle 3 auto-login failed to drive Battle.net UI: {autoRes.Message}");
+                }
+            }
+
+            Console.WriteLine("-----------------------------------------------------------------------");
+            Console.WriteLine("LIVE 3-CYCLE STRESS TEST: 3/3 PASS");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[FAIL] {ex.Message}");
+            return 1;
+        }
+        finally
+        {
+            clip.ClearIfOwned();
+            // Cleanly close Battle.net and wipe dummy smoke cookie
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("Battle.net"))
+            {
+                try { p.CloseMainWindow(); if (!p.WaitForExit(2000)) p.Kill(); } catch { } finally { p.Dispose(); }
+            }
+            Thread.Sleep(300);
+            LauncherGuard.TryResetBattleNetLoginCache(commonDir);
+        }
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

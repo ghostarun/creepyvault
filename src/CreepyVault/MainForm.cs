@@ -628,7 +628,6 @@ internal sealed class MainForm : Form
 
         try
         {
-            DateTime launchedUtc = DateTime.UtcNow;
             SwitchResult result = await Task.Run(() => LauncherGuard.SafeSwitch(acc, settings), ct);
             RefreshPreflightIndicator();
 
@@ -642,13 +641,15 @@ internal sealed class MainForm : Form
             if (runBnetAutoLogin)
             {
                 Cursor = Cursors.Default;
+                var preExistingLogs = result.PreExistingBattleNetLogs ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 SwitchResult loginRes = await Task.Run(
                     () => BattleNetAutoLogin.CompleteLoginAsync(
                         accLabel,
                         accLogin,
                         pwSnapshot,
                         _clipboard,
-                        launchedUtc,
+                        preExistingLogs,
+                        hwnd => (bool)Invoke(() => BattleNetAutoLogin.BringWindowToFront(hwnd)),
                         msg => BeginInvoke(() =>
                         {
                             TouchActivity();

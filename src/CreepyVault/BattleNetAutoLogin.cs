@@ -9,6 +9,7 @@ internal enum BattleNetAuthStage
 {
     None,
     EmailReady,
+    LoginSubmitted,
     PasswordReady,
     Authenticator,
     InvalidPassword,
@@ -17,12 +18,15 @@ internal enum BattleNetAuthStage
 
 internal static class BattleNetAutoLogin
 {
+    private const int MinExpandedLoginHeight = 500;
+
     public static async Task<SwitchResult> CompleteLoginAsync(
         string accountLabel,
         string loginEmail,
         byte[] passwordUtf8Owned,
         SecureClipboard clipboard,
-        DateTime launchedUtc,
+        IReadOnlySet<string> preExistingLogs,
+        Func<IntPtr, bool> bringToFrontOnUiThread,
         Action<string> reportStatus,
         CancellationToken ct)
     {
@@ -31,7 +35,15 @@ internal static class BattleNetAutoLogin
             if (string.IsNullOrWhiteSpace(loginEmail) || passwordUtf8Owned.Length == 0)
                 return new SwitchResult(false, "Account needs both login and password saved for auto-login.");
 
-            return await CompleteLoginCoreAsync(accountLabel, loginEmail, passwordUtf8Owned, clipboard, launchedUtc, reportStatus, ct);
+            return await CompleteLoginCoreAsync(
+                accountLabel,
+                loginEmail,
+                passwordUtf8Owned,
+                clipboard,
+                preExistingLogs,
+                bringToFrontOnUiThread,
+                reportStatus,
+                ct);
         }
         finally
         {
@@ -44,7 +56,8 @@ internal static class BattleNetAutoLogin
         string loginEmail,
         byte[] passwordUtf8,
         SecureClipboard clipboard,
-        DateTime launchedUtc,
+        IReadOnlySet<string> preExistingLogs,
+        Func<IntPtr, bool> bringToFrontOnUiThread,
         Action<string> reportStatus,
         CancellationToken ct)
     {
@@ -58,8 +71,9 @@ internal static class BattleNetAutoLogin
 
         reportStatus("Waiting for Battle.net Login screen...");
 
-        // Step 1: Wait for Battle.net Login window + fresh log showing Email screen ready
-        var step1Deadline = DateTime.UtcNow.AddSeconds(18);
+        // Step 1: Wait strictly for a NEW battle.net-*.log (never a closing previous log)
+        // AND for the expanded Battle.net Login window (client height >= 500)
+        var step1Deadline = DateTime.UtcNow.AddSeconds(22);
         IntPtr loginHwnd = IntPtr.Zero;
         BattleNetAuthStage stage = BattleNetAuthStage.None;
 
@@ -70,40 +84,43 @@ internal static class BattleNetAutoLogin
                 return new SwitchResult(false, $"Aborted: {game} started.");
 
             if (logPath is null)
-                logPath = FindNewestBattleNetLog(logsDir, launchedUtc.AddSeconds(-3));
+                logPath = FindNewBattleNetLog(logsDir, preExistingLogs);
 
             if (logPath is not null)
             {
-                stage = ScanLogForStage(logPath, ref logOffset);
+                var nextStage = ScanLogForStage(logPath, ref logOffset);
+                if (nextStage != BattleNetAuthStage.None) stage = nextStage;
+
                 if (stage == BattleNetAuthStage.EmailReady || stage == BattleNetAuthStage.PasswordReady)
                 {
                     loginHwnd = FindBattleNetLoginWindow();
-                    if (loginHwnd != IntPtr.Zero) break;
+                    if (loginHwnd != IntPtr.Zero && IsLoginWindowExpanded(loginHwnd))
+                        break;
                 }
             }
-            await Task.Delay(180, ct);
+            await Task.Delay(140, ct);
         }
 
-        if (loginHwnd == IntPtr.Zero)
+        if (loginHwnd == IntPtr.Zero || !IsLoginWindowExpanded(loginHwnd))
             return new SwitchResult(false, "Timed out waiting for Battle.net Login window.");
 
-        // Allow Chromium post-load resize & layout to settle (~380ms in Battle.net logs)
-        await Task.Delay(550, ct);
+        // Allow Chromium post-load layout settle
+        await Task.Delay(500, ct);
 
-        // Step 2: If on Email screen, focus Email box, paste verified Login, and press Enter (Continue)
+        // Step 2: Email screen -> click Email input, Ctrl+A, Ctrl+V, Enter (+ Continue button fallback)
         if (stage == BattleNetAuthStage.EmailReady)
         {
-            reportStatus($"Submitting Battle.net email for {accountLabel}...");
-            if (!EnsureBattleNetForeground(loginHwnd))
-                return new SwitchResult(false, "Battle.net Login window was not focused — aborted auto-submit.");
+            reportStatus($"Entering email for {accountLabel}...");
+            if (!bringToFrontOnUiThread(loginHwnd) || !IsBattleNetLoginForeground(loginHwnd))
+                return new SwitchResult(false, "Could not focus Battle.net Login — paste manually with Copy Login.");
 
             if (!clipboard.CopySecretText(loginEmail))
                 return new SwitchResult(false, "Could not open clipboard for login email.");
 
             try
             {
-                // Click center of Email input (~50% W, 35.5% H), Ctrl+A, Ctrl+V, Enter
-                ClickClientFraction(loginHwnd, 0.50, 0.355);
+                // Email input box center on 388x664 window (measured: y=203..242 -> 33.5%)
+                ClickClientPoint(loginHwnd, 0.50, 0.335);
                 await Task.Delay(120, ct);
                 if (!IsBattleNetLoginForeground(loginHwnd))
                     return new SwitchResult(false, "Focus left Battle.net Login — aborted.");
@@ -111,7 +128,7 @@ internal static class BattleNetAutoLogin
                 SendCtrlKey(VkA);
                 await Task.Delay(60, ct);
                 SendCtrlKey(VkV);
-                await Task.Delay(120, ct);
+                await Task.Delay(140, ct);
                 SendKey(VkReturn);
             }
             finally
@@ -120,11 +137,12 @@ internal static class BattleNetAutoLogin
                 clipboard.ClearIfOwned();
             }
 
-            // Wait for Password screen; if Enter didn't trigger Continue after 1.8s, click the Continue button once
+            // Wait for Password screen; fallback-click the blue Continue button if Enter didn't submit
             reportStatus("Waiting for Battle.net password screen...");
-            var step2Deadline = DateTime.UtcNow.AddSeconds(12);
+            var step2Deadline = DateTime.UtcNow.AddSeconds(14);
             bool clickedContinueFallback = false;
-            var fallbackAt = DateTime.UtcNow.AddSeconds(1.8);
+            bool sawEmailSubmitted = false;
+            var fallbackAt = DateTime.UtcNow.AddSeconds(1.5);
 
             while (DateTime.UtcNow < step2Deadline)
             {
@@ -132,80 +150,124 @@ internal static class BattleNetAutoLogin
                 if (LauncherGuard.FindActiveGameProcess() is { } game)
                     return new SwitchResult(false, $"Aborted: {game} started.");
 
-                stage = ScanLogForStage(logPath!, ref logOffset);
-                if (stage == BattleNetAuthStage.PasswordReady) break;
-                if (stage == BattleNetAuthStage.Authenticator)
+                var nextStage = ScanLogForStage(logPath!, ref logOffset);
+                if (nextStage == BattleNetAuthStage.LoginSubmitted) sawEmailSubmitted = true;
+                else if (nextStage == BattleNetAuthStage.PasswordReady)
+                {
+                    stage = BattleNetAuthStage.PasswordReady;
+                    break;
+                }
+                else if (nextStage == BattleNetAuthStage.Authenticator)
+                {
                     return new SwitchResult(true, "Battle.net Authenticator prompt open — approve on phone.");
+                }
 
-                if (!clickedContinueFallback && DateTime.UtcNow >= fallbackAt)
+                if (!clickedContinueFallback && !sawEmailSubmitted && DateTime.UtcNow >= fallbackAt)
                 {
                     clickedContinueFallback = true;
                     loginHwnd = FindBattleNetLoginWindow();
-                    if (loginHwnd != IntPtr.Zero && EnsureBattleNetForeground(loginHwnd))
+                    if (loginHwnd != IntPtr.Zero && bringToFrontOnUiThread(loginHwnd) && IsBattleNetLoginForeground(loginHwnd))
                     {
-                        ClickClientFraction(loginHwnd, 0.50, 0.51); // Continue button center
+                        // Blue Continue button center on 388x664 window (measured: y=311..351 -> 49.8%)
+                        ClickClientPoint(loginHwnd, 0.50, 0.498);
                     }
                 }
-                await Task.Delay(150, ct);
+                await Task.Delay(140, ct);
             }
         }
 
         if (stage != BattleNetAuthStage.PasswordReady)
-            return new SwitchResult(false, "Battle.net password screen did not appear in time (paste manually with Copy Pass).");
+            return new SwitchResult(false, "Battle.net password screen did not load in time (use Copy Pass).");
 
-        // Wait for Password box auto-focus & layout settle
-        await Task.Delay(550, ct);
-        loginHwnd = FindBattleNetLoginWindow();
-        if (loginHwnd == IntPtr.Zero || !EnsureBattleNetForeground(loginHwnd))
-            return new SwitchResult(false, "Battle.net Login window not focused — paste password manually.");
+        // Wait for Password window layout settle
+        var pwReadyDeadline = DateTime.UtcNow.AddSeconds(4);
+        while (DateTime.UtcNow < pwReadyDeadline)
+        {
+            loginHwnd = FindBattleNetLoginWindow();
+            if (loginHwnd != IntPtr.Zero && IsLoginWindowExpanded(loginHwnd)) break;
+            await Task.Delay(100, ct);
+        }
+        await Task.Delay(500, ct);
+
+        if (loginHwnd == IntPtr.Zero || !bringToFrontOnUiThread(loginHwnd) || !IsBattleNetLoginForeground(loginHwnd))
+            return new SwitchResult(false, "Battle.net Login window not focused — paste password with Copy Pass.");
 
         if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
             return new SwitchResult(false, $"Aborted: {activeGame} started.");
 
-        // Step 3: Copy password to Win+V-hidden clipboard -> Ctrl+V -> Enter -> immediate wipe
+        // Step 3: Copy password to Win+V-hidden clipboard -> click Password box -> Ctrl+A -> Ctrl+V -> Enter -> wipe
         reportStatus($"Signing in to {accountLabel}...");
         if (!clipboard.CopySecretUtf8(passwordUtf8))
             return new SwitchResult(false, "Could not open clipboard for password.");
 
         try
         {
-            if (!IsBattleNetLoginForeground(loginHwnd))
-                return new SwitchResult(false, "Focus left Battle.net Login — password not pasted.");
-
-            // Click center of Password box (~50% W, 38.5% H) to ensure focus, Ctrl+A, Ctrl+V, Enter
-            ClickClientFraction(loginHwnd, 0.50, 0.385);
-            await Task.Delay(100, ct);
+            // Password input box center on 388x643 window (measured: 39.8%)
+            ClickClientPoint(loginHwnd, 0.50, 0.398);
+            await Task.Delay(110, ct);
             if (!IsBattleNetLoginForeground(loginHwnd))
                 return new SwitchResult(false, "Focus left Battle.net Login — password not pasted.");
 
             SendCtrlKey(VkA);
-            await Task.Delay(50, ct);
+            await Task.Delay(60, ct);
             SendCtrlKey(VkV);
-            await Task.Delay(120, ct);
+            await Task.Delay(140, ct);
             SendKey(VkReturn);
-            await Task.Delay(320, ct);
+            await Task.Delay(300, ct);
         }
         finally
         {
             clipboard.ClearIfOwned();
         }
 
-        // Step 4: Brief confirmation watch for Authenticator / Invalid Password / Login Complete
-        var confirmDeadline = DateTime.UtcNow.AddSeconds(7);
+        // Step 4: Watch confirmation (+ 1x Log In button fallback if Enter didn't submit)
+        var confirmDeadline = DateTime.UtcNow.AddSeconds(8);
+        var loginBtnFallbackAt = DateTime.UtcNow.AddSeconds(1.4);
+        bool clickedLoginFallback = false;
+        bool sawPasswordSubmitted = false;
+
         while (DateTime.UtcNow < confirmDeadline)
         {
             ct.ThrowIfCancellationRequested();
             var outcome = ScanLogForStage(logPath!, ref logOffset);
-            if (outcome == BattleNetAuthStage.Authenticator)
+            if (outcome == BattleNetAuthStage.LoginSubmitted) sawPasswordSubmitted = true;
+            else if (outcome == BattleNetAuthStage.Authenticator)
                 return new SwitchResult(true, $"Password submitted for {accountLabel} · approve Authenticator on phone.");
-            if (outcome == BattleNetAuthStage.InvalidPassword)
+            else if (outcome == BattleNetAuthStage.InvalidPassword)
                 return new SwitchResult(false, $"Battle.net rejected password for {accountLabel} — check saved credentials.");
-            if (outcome == BattleNetAuthStage.Completed)
+            else if (outcome == BattleNetAuthStage.Completed)
                 return new SwitchResult(true, $"Signed in to Battle.net as {accountLabel} (clipboard wiped).");
-            await Task.Delay(200, ct);
+
+            if (!clickedLoginFallback && !sawPasswordSubmitted && DateTime.UtcNow >= loginBtnFallbackAt)
+            {
+                clickedLoginFallback = true;
+                loginHwnd = FindBattleNetLoginWindow();
+                if (loginHwnd != IntPtr.Zero && bringToFrontOnUiThread(loginHwnd) && IsBattleNetLoginForeground(loginHwnd))
+                {
+                    // Blue Log in button center on 388x643 window (measured: 55.0%)
+                    ClickClientPoint(loginHwnd, 0.50, 0.550);
+                }
+            }
+            await Task.Delay(180, ct);
         }
 
         return new SwitchResult(true, $"Submitted Battle.net login for {accountLabel} (clipboard wiped).");
+    }
+
+    internal static string? FindNewBattleNetLog(string logsDir, IReadOnlySet<string> preExistingLogs)
+    {
+        if (!Directory.Exists(logsDir)) return null;
+        try
+        {
+            return Directory.GetFiles(logsDir, "battle.net-*.log")
+                .Where(p => !preExistingLogs.Contains(Path.GetFileName(p)))
+                .OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     internal static BattleNetAuthStage ParseLogChunk(string chunk)
@@ -234,48 +296,48 @@ internal static class BattleNetAutoLogin
             {
                 latest = BattleNetAuthStage.EmailReady;
             }
+            else if (line.Contains("UAuth: login submitted", StringComparison.OrdinalIgnoreCase))
+            {
+                if (latest == BattleNetAuthStage.None) latest = BattleNetAuthStage.LoginSubmitted;
+            }
         }
         return latest;
     }
 
-    private static string? FindNewestBattleNetLog(string logsDir, DateTime minCreatedUtc)
+    internal static bool BringWindowToFront(IntPtr hwnd)
     {
-        if (!Directory.Exists(logsDir)) return null;
+        if (hwnd == IntPtr.Zero) return false;
+        if (IsBattleNetLoginForeground(hwnd)) return true;
+
+        uint currentTid = GetCurrentThreadId();
+        uint targetTid = GetWindowThreadProcessId(hwnd, out _);
+        IntPtr fg = GetForegroundWindow();
+        uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+
+        bool attachedTarget = false;
+        bool attachedFg = false;
         try
         {
-            return Directory.GetFiles(logsDir, "battle.net-*.log")
-                .Select(p => new FileInfo(p))
-                .Where(fi => fi.LastWriteTimeUtc >= minCreatedUtc)
-                .OrderByDescending(fi => fi.CreationTimeUtc)
-                .ThenByDescending(fi => fi.LastWriteTimeUtc)
-                .Select(fi => fi.FullName)
-                .FirstOrDefault();
+            if (targetTid != 0 && targetTid != currentTid)
+                attachedTarget = AttachThreadInput(currentTid, targetTid, true);
+            if (fgTid != 0 && fgTid != currentTid && fgTid != targetTid)
+                attachedFg = AttachThreadInput(currentTid, fgTid, true);
+
+            ShowWindow(hwnd, SwRestore);
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
         }
-        catch
+        finally
         {
-            return null;
+            if (attachedFg) AttachThreadInput(currentTid, fgTid, false);
+            if (attachedTarget) AttachThreadInput(currentTid, targetTid, false);
         }
+
+        Thread.Sleep(120);
+        return IsBattleNetLoginForeground(hwnd);
     }
 
-    private static BattleNetAuthStage ScanLogForStage(string logPath, ref long offset)
-    {
-        try
-        {
-            using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (fs.Length <= offset) return BattleNetAuthStage.None;
-            fs.Seek(offset, SeekOrigin.Begin);
-            using var reader = new StreamReader(fs, Encoding.UTF8, leaveOpen: true);
-            string chunk = reader.ReadToEnd();
-            offset = fs.Position;
-            return ParseLogChunk(chunk);
-        }
-        catch
-        {
-            return BattleNetAuthStage.None;
-        }
-    }
-
-    private static IntPtr FindBattleNetLoginWindow()
+    internal static IntPtr FindBattleNetLoginWindow()
     {
         IntPtr found = IntPtr.Zero;
         EnumWindows((hwnd, _) =>
@@ -294,13 +356,27 @@ internal static class BattleNetAutoLogin
         return found;
     }
 
-    private static bool EnsureBattleNetForeground(IntPtr hwnd)
+    internal static bool IsLoginWindowExpanded(IntPtr hwnd)
     {
-        if (IsBattleNetLoginForeground(hwnd)) return true;
-        ShowWindow(hwnd, SwRestore);
-        SetForegroundWindow(hwnd);
-        Thread.Sleep(120);
-        return IsBattleNetLoginForeground(hwnd);
+        return GetClientRect(hwnd, out Rect rect) && rect.Bottom >= MinExpandedLoginHeight && rect.Right >= 300;
+    }
+
+    private static BattleNetAuthStage ScanLogForStage(string logPath, ref long offset)
+    {
+        try
+        {
+            using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (fs.Length <= offset) return BattleNetAuthStage.None;
+            fs.Seek(offset, SeekOrigin.Begin);
+            using var reader = new StreamReader(fs, Encoding.UTF8, leaveOpen: true);
+            string chunk = reader.ReadToEnd();
+            offset = fs.Position;
+            return ParseLogChunk(chunk);
+        }
+        catch
+        {
+            return BattleNetAuthStage.None;
+        }
     }
 
     private static bool IsBattleNetLoginForeground(IntPtr expectedHwnd)
@@ -334,7 +410,7 @@ internal static class BattleNetAutoLogin
         return len > 0 ? sb.ToString(0, len) : string.Empty;
     }
 
-    private static void ClickClientFraction(IntPtr hwnd, double xFraction, double yFraction)
+    private static void ClickClientPoint(IntPtr hwnd, double xFraction, double yFraction)
     {
         if (!GetClientRect(hwnd, out Rect rect)) return;
         var pt = new PointStruct
@@ -344,19 +420,22 @@ internal static class BattleNetAutoLogin
         };
         if (!ClientToScreen(hwnd, ref pt)) return;
 
-        int vLeft = GetSystemMetrics(SmXVirtualScreen);
-        int vTop = GetSystemMetrics(SmYVirtualScreen);
-        int vWidth = Math.Max(1, GetSystemMetrics(SmCxVirtualScreen));
-        int vHeight = Math.Max(1, GetSystemMetrics(SmCyVirtualScreen));
+        bool hadOrig = GetCursorPos(out PointStruct orig);
+        if (!SetCursorPos(pt.X, pt.Y)) return;
+        Thread.Sleep(35);
 
-        int absX = (int)Math.Round((pt.X - vLeft) * 65535.0 / (vWidth - 1));
-        int absY = (int)Math.Round((pt.Y - vTop) * 65535.0 / (vHeight - 1));
-
-        var inputs = new Input[3];
-        inputs[0] = MakeMouseInput(absX, absY, MouseEventMove | MouseEventAbsolute | MouseEventVirtualDesk);
-        inputs[1] = MakeMouseInput(absX, absY, MouseEventLeftDown | MouseEventAbsolute | MouseEventVirtualDesk);
-        inputs[2] = MakeMouseInput(absX, absY, MouseEventLeftUp | MouseEventAbsolute | MouseEventVirtualDesk);
+        var inputs = new Input[]
+        {
+            MakeMouseInput(MouseEventLeftDown),
+            MakeMouseInput(MouseEventLeftUp)
+        };
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+
+        if (hadOrig)
+        {
+            Thread.Sleep(25);
+            SetCursorPos(orig.X, orig.Y);
+        }
     }
 
     private static void SendCtrlKey(ushort vk)
@@ -390,28 +469,21 @@ internal static class BattleNetAutoLogin
         }
     };
 
-    private static Input MakeMouseInput(int dx, int dy, uint flags) => new()
+    private static Input MakeMouseInput(uint flags) => new()
     {
         type = InputMouse,
         u = new InputUnion
         {
-            mi = new MouseInput { dx = dx, dy = dy, dwFlags = flags }
+            mi = new MouseInput { dwFlags = flags }
         }
     };
 
     private const int SwRestore = 9;
-    private const int SmXVirtualScreen = 76;
-    private const int SmYVirtualScreen = 77;
-    private const int SmCxVirtualScreen = 78;
-    private const int SmCyVirtualScreen = 79;
     private const uint InputMouse = 0;
     private const uint InputKeyboard = 1;
     private const uint KeyEventKeyUp = 0x0002;
-    private const uint MouseEventMove = 0x0001;
     private const uint MouseEventLeftDown = 0x0002;
     private const uint MouseEventLeftUp = 0x0004;
-    private const uint MouseEventVirtualDesk = 0x4000;
-    private const uint MouseEventAbsolute = 0x8000;
     private const ushort VkReturn = 0x0D;
     private const ushort VkControl = 0x11;
     private const ushort VkA = 0x41;
@@ -451,6 +523,9 @@ internal static class BattleNetAutoLogin
         public IntPtr dwExtraInfo;
     }
 
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
@@ -464,10 +539,16 @@ internal static class BattleNetAutoLogin
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
     [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -479,7 +560,10 @@ internal static class BattleNetAutoLogin
     private static extern bool ClientToScreen(IntPtr hWnd, ref PointStruct lpPoint);
 
     [DllImport("user32.dll")]
-    private static extern int GetSystemMetrics(int nIndex);
+    private static extern bool GetCursorPos(out PointStruct lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, Input[] pInputs, int cbSize);

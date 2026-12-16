@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace CreepyVault;
 
-internal sealed record SwitchResult(bool Ok, string Message);
+internal sealed record SwitchResult(bool Ok, string Message, IReadOnlySet<string>? PreExistingBattleNetLogs = null);
 
 internal static class LauncherGuard
 {
@@ -178,6 +178,12 @@ internal static class LauncherGuard
             else if (prefilled) extraNote = " · email prefilled";
         }
 
+        IReadOnlySet<string>? preExistingBnetLogs = null;
+        if (account.Platform == AccountPlatform.BattleNet)
+        {
+            preExistingBnetLogs = SnapshotBattleNetLogs();
+        }
+
         try
         {
             Process.Start(new ProcessStartInfo
@@ -197,7 +203,24 @@ internal static class LauncherGuard
             ? " (if auto-signed in, click Sign Out once)"
             : string.Empty;
 
-        return new SwitchResult(true, $"Relaunched {clientName} for {account.Label}{extraNote}{riotHint}.");
+        return new SwitchResult(true, $"Relaunched {clientName} for {account.Label}{extraNote}{riotHint}.", preExistingBnetLogs);
+    }
+
+    internal static HashSet<string> SnapshotBattleNetLogs(string? logsDirOverride = null)
+    {
+        string logsDir = logsDirOverride ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Battle.net",
+            "Logs");
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!Directory.Exists(logsDir)) return set;
+        try
+        {
+            foreach (string file in Directory.GetFiles(logsDir, "battle.net-*.log"))
+                set.Add(Path.GetFileName(file));
+        }
+        catch { /* Ignore transient IO */ }
+        return set;
     }
 
     internal static bool TryResetBattleNetLoginCache(string commonCacheDir)
