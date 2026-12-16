@@ -28,6 +28,7 @@ internal static class TestRunner
         Run("Preflight game guard blocks Overwatch, Valorant, and LoL", TestPreflightGameGuard);
         Run("Battle.net SavedAccountNames prefill preserves config & disables AutoLogin", TestBattleNetConfigPrefill);
         Run("Battle.net UnifiedAuth login cache reset clears only common session state", TestBattleNetUnifiedAuthCacheReset);
+        Run("Battle.net UnifiedAuth log parser detects all login stages", TestBattleNetAutoLoginLogParser);
         Run("RiotClientInstalls.json parser resolves custom drive install path", TestRiotInstallsParser);
         Run("SecureClipboard sets anti-history flags and sequence-checked wipe", TestSecureClipboard);
 
@@ -415,6 +416,20 @@ internal static class TestRunner
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    private static void TestBattleNetAutoLoginLogParser()
+    {
+        Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=Login")
+            == BattleNetAuthStage.EmailReady, "Expected EmailReady.");
+        Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=LoginCredential")
+            == BattleNetAuthStage.PasswordReady, "Expected PasswordReady.");
+        Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: finished loading. statusCode=200 state=Authenticator")
+            == BattleNetAuthStage.Authenticator, "Expected Authenticator.");
+        Assert(BattleNetAutoLogin.ParseLogChunk("E [UnifiedAuth] UAuth: login error: errorCode=INVALID_PASSWORD")
+            == BattleNetAuthStage.InvalidPassword, "Expected InvalidPassword.");
+        Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: web login complete, beginning connection.")
+            == BattleNetAuthStage.Completed, "Expected Completed.");
     }
 
     private static void TestRiotInstallsParser()

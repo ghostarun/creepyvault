@@ -39,6 +39,19 @@ internal static class UiTheme
         catch { /* Fallback gracefully on older builds */ }
     }
 
+    public static void ApplyAppIcon(Form form)
+    {
+        try
+        {
+            string? exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe) && File.Exists(exe))
+            {
+                form.Icon = Icon.ExtractAssociatedIcon(exe);
+            }
+        }
+        catch { /* Fallback to default icon */ }
+    }
+
     public static Button MakeButton(string text, bool primary = false, int width = 100, int height = 32)
     {
         var btn = new Button
@@ -240,6 +253,7 @@ internal sealed class SettingsDialog : Form
     private readonly NumericUpDown _autoLockNum;
     private readonly NumericUpDown _clipClearNum;
     private readonly CheckBox _prefillBnet;
+    private readonly CheckBox _autoSubmitBnet;
     private readonly CheckBox _lockOnMinimize;
     private readonly TextBox _bnetPath;
     private readonly TextBox _riotPath;
@@ -255,6 +269,7 @@ internal sealed class SettingsDialog : Form
     public int AutoLockMinutes => (int)_autoLockNum.Value;
     public int ClipboardClearSeconds => (int)_clipClearNum.Value;
     public bool PrefillBattleNetEmail => _prefillBnet.Checked;
+    public bool AutoSubmitBattleNetLogin => _autoSubmitBnet.Checked;
     public bool LockOnMinimize => _lockOnMinimize.Checked;
     public string CustomBattleNetPath => _bnetPath.Text.Trim();
     public string CustomRiotClientPath => _riotPath.Text.Trim();
@@ -271,7 +286,7 @@ internal sealed class SettingsDialog : Form
     {
         _originalMode = session.Mode;
         Text = "Security & Launcher Settings — CreepyVault";
-        ClientSize = new Size(494, 514);
+        ClientSize = new Size(494, 544);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;
@@ -356,6 +371,17 @@ internal sealed class SettingsDialog : Form
             ForeColor = UiTheme.Text
         };
         Controls.Add(_prefillBnet);
+
+        y += 28;
+        _autoSubmitBnet = new CheckBox
+        {
+            Text = "Auto-submit Battle.net login (Continue → Paste Password → Enter)",
+            Location = new Point(20, y),
+            AutoSize = true,
+            Checked = session.Settings.AutoSubmitBattleNetLogin,
+            ForeColor = UiTheme.Text
+        };
+        Controls.Add(_autoSubmitBnet);
 
         y += 28;
         _lockOnMinimize = new CheckBox

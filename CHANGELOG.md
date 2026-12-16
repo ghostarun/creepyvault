@@ -12,6 +12,19 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.1.0] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.1.0-bnet-auto-login-and-logo.md`](./docs/patches/v1.1.0-bnet-auto-login-and-logo.md) · **Git tag:** `v1.1.0`
+
+### Added
+- **1-Click Battle.net Auto-Login (`BattleNetAutoLogin.cs`):** Optional (default ON, toggleable in Settings) Battle.net-only auto-login that waits for UnifiedAuth's `state=Login` & `state=LoginCredential` log transitions, verifies foreground window ownership (`"Battle.net Login"` / `Battle.net.exe`), pastes email → submits Continue → pastes password via Win+V-hidden `SecureClipboard` → submits → immediately wipes clipboard & memory, with live `Cancel` / `Esc` abort and 2FA Authenticator detection. Never sends synthetic input to Riot Client / Vanguard.
+- **Custom CreepyVault App Icon (`assets/creepyvault-logo.png`, `CreepyVault.ico`):** Matte obsidian rounded-square hooded-padlock emblem with muted crimson keyhole embedded into `CreepyVault.exe` (`16`–`256px`), window titlebar/taskbar, and Desktop `X1 Apps` shortcut.
+
+### Verification
+- `.\scripts\build-release.ps1 -Version 1.1.0`: **`16/16` PASS**, `0` network references, `release/CreepyVault.exe` (`368.2 KB`), `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.0.1] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.0.1-bnet-unifiedauth-reset.md`](./docs/patches/v1.0.1-bnet-unifiedauth-reset.md) · **Git tag:** `v1.0.1`

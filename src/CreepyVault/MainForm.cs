@@ -14,6 +14,8 @@ internal sealed class MainForm : Form
     private DateTime _lastActivityUtc = DateTime.UtcNow;
     private DateTime? _clipboardExpiresUtc;
     private string _clipboardLabel = string.Empty;
+    private CancellationTokenSource? _autoLoginCts;
+    private bool _switchInProgress;
 
     private Panel _setupPanel = null!;
     private Panel _unlockPanel = null!;
@@ -60,6 +62,7 @@ internal sealed class MainForm : Form
         ForeColor = UiTheme.Text;
         Font = UiTheme.BodyFont;
         KeyPreview = true;
+        UiTheme.ApplyAppIcon(this);
 
         BuildSetupPanel();
         BuildUnlockPanel();
@@ -99,6 +102,7 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        CancelAutoLogin();
         _uiTimer.Stop();
         _clipboard.ClearIfOwned();
         _session?.Dispose();
@@ -261,7 +265,18 @@ internal sealed class MainForm : Form
         _clearClipBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _clearClipBtn.Location = new Point(_statusStrip.Width - 98, 6);
         _clearClipBtn.Visible = false;
-        _clearClipBtn.Click += (_, _) => ClearClipboardNow("Clipboard cleared.");
+        _clearClipBtn.Click += (_, _) =>
+        {
+            if (_switchInProgress)
+            {
+                CancelAutoLogin();
+                SetStatus("Battle.net auto-login cancelled.", isWarning: true);
+            }
+            else
+            {
+                ClearClipboardNow("Clipboard cleared.");
+            }
+        };
         _statusStrip.Controls.AddRange([_statusText, _clearClipBtn]);
 
         // Action Bar for Selected Account
@@ -444,6 +459,7 @@ internal sealed class MainForm : Form
 
     private void LockVault(string reason)
     {
+        CancelAutoLogin();
         ClearClipboardNow(null);
         _session?.Dispose();
         _session = null;
@@ -504,7 +520,7 @@ internal sealed class MainForm : Form
     private void UpdateActionButtons()
     {
         var acc = SelectedAccount;
-        bool has = acc is not null;
+        bool has = acc is not null && !_switchInProgress;
         _switchBtn.Enabled = has;
         _copyLoginBtn.Enabled = has && !string.IsNullOrWhiteSpace(acc!.Login);
         _copyPassBtn.Enabled = has && acc!.HasPassword;
@@ -582,24 +598,69 @@ internal sealed class MainForm : Form
         SetStatus("Account removed and zeroed.");
     }
 
-    private void RunSafeSwitch()
+    private async void RunSafeSwitch()
     {
-        if (_session is null || SelectedAccount is not { } acc) return;
+        if (_session is null || _switchInProgress || SelectedAccount is not { } acc) return;
         TouchActivity();
         RefreshPreflightIndicator();
-        SetStatus($"Switching launcher for {acc.Label}...");
+
+        bool runBnetAutoLogin =
+            acc.Platform == AccountPlatform.BattleNet &&
+            _session.Settings.AutoSubmitBattleNetLogin &&
+            !string.IsNullOrWhiteSpace(acc.Login) &&
+            acc.HasPassword;
+
+        byte[] pwSnapshot = runBnetAutoLogin ? acc.PasswordUtf8.ToArray() : Array.Empty<byte>();
+        string accLabel = acc.Label;
+        string accLogin = acc.Login;
+        var settings = _session.Settings;
+
+        _switchInProgress = true;
+        _autoLoginCts?.Dispose();
+        _autoLoginCts = new CancellationTokenSource();
+        CancellationToken ct = _autoLoginCts.Token;
+
+        UpdateActionButtons();
+        _clearClipBtn.Text = "Cancel";
+        _clearClipBtn.Visible = runBnetAutoLogin;
+        SetStatus($"Switching launcher for {accLabel}...");
         Cursor = Cursors.WaitCursor;
+
         try
         {
-            SwitchResult result = LauncherGuard.SafeSwitch(acc, _session.Settings);
+            DateTime launchedUtc = DateTime.UtcNow;
+            SwitchResult result = await Task.Run(() => LauncherGuard.SafeSwitch(acc, settings), ct);
             RefreshPreflightIndicator();
+
             if (!result.Ok)
             {
+                CryptographicOperations.ZeroMemory(pwSnapshot);
                 SetStatus(result.Message, isWarning: true);
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(acc.Login) && _clipboard.CopySecretText(acc.Login))
+            if (runBnetAutoLogin)
+            {
+                Cursor = Cursors.Default;
+                SwitchResult loginRes = await Task.Run(
+                    () => BattleNetAutoLogin.CompleteLoginAsync(
+                        accLabel,
+                        accLogin,
+                        pwSnapshot,
+                        _clipboard,
+                        launchedUtc,
+                        msg => BeginInvoke(() =>
+                        {
+                            TouchActivity();
+                            _statusText.ForeColor = UiTheme.WarnAmber;
+                            _statusText.Text = msg;
+                        }),
+                        ct),
+                    ct);
+
+                SetStatus(loginRes.Message, isWarning: !loginRes.Ok);
+            }
+            else if (!string.IsNullOrWhiteSpace(acc.Login) && _clipboard.CopySecretText(acc.Login))
             {
                 string nextHint = acc.HasPassword ? "Paste Login (Ctrl+V) · then Copy Pass" : "Paste Login (Ctrl+V)";
                 StartClipboardCountdown($"{result.Message} · {nextHint}");
@@ -613,10 +674,27 @@ internal sealed class MainForm : Form
                 SetStatus(result.Message);
             }
         }
+        catch (OperationCanceledException)
+        {
+            CryptographicOperations.ZeroMemory(pwSnapshot);
+            _clipboard.ClearIfOwned();
+            SetStatus("Battle.net auto-login cancelled.", isWarning: true);
+        }
         finally
         {
+            CryptographicOperations.ZeroMemory(pwSnapshot);
+            _switchInProgress = false;
             Cursor = Cursors.Default;
+            _clearClipBtn.Text = "Clear Now";
+            _clearClipBtn.Visible = _clipboardExpiresUtc.HasValue;
+            UpdateActionButtons();
         }
+    }
+
+    private void CancelAutoLogin()
+    {
+        try { _autoLoginCts?.Cancel(); }
+        catch { /* Already disposed */ }
     }
 
     private void CopySelectedLogin()
@@ -662,6 +740,7 @@ internal sealed class MainForm : Form
             _session.Settings.AutoLockMinutes = dlg.AutoLockMinutes;
             _session.Settings.ClipboardClearSeconds = dlg.ClipboardClearSeconds;
             _session.Settings.PrefillBattleNetEmail = dlg.PrefillBattleNetEmail;
+            _session.Settings.AutoSubmitBattleNetLogin = dlg.AutoSubmitBattleNetLogin;
             _session.Settings.LockOnMinimize = dlg.LockOnMinimize;
             _session.Settings.CustomBattleNetPath = dlg.CustomBattleNetPath;
             _session.Settings.CustomRiotClientPath = dlg.CustomRiotClientPath;
@@ -828,6 +907,11 @@ internal sealed class MainForm : Form
         {
             e.SuppressKeyPress = true;
             CopySelectedPassword();
+        }
+        else if (e.KeyCode == Keys.Escape && _switchInProgress)
+        {
+            e.SuppressKeyPress = true;
+            CancelAutoLogin();
         }
         else if (e.KeyCode == Keys.Escape && _clipboardExpiresUtc.HasValue)
         {
