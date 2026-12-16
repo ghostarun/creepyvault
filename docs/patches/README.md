@@ -6,6 +6,7 @@ This directory stores detailed per-version engineering patch logs for every **Cr
 
 | Version | Date | Scope | Git Tag | Patch Log |
 | :---: | :---: | :--- | :---: | :--- |
+| **v1.0.1** | 2026-12-17 | Fix Battle.net UnifiedAuth Cached Login Screen & Copy-Login-First Safe Switch Flow | `v1.0.1` | [v1.0.1-bnet-unifiedauth-reset.md](./v1.0.1-bnet-unifiedauth-reset.md) |
 | **v1.0.0** | 2026-12-14 | Initial Offline Alt-Account Vault, Dual Unlock Modes (Passphrase + DPAPI), Safe Switch & Auto-Wipe Clipboard | `v1.0.0` | [v1.0.0-initial-release.md](./v1.0.0-initial-release.md) |
 
 ---

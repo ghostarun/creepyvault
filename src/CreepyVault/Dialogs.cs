@@ -349,7 +349,7 @@ internal sealed class SettingsDialog : Form
         y += 38;
         _prefillBnet = new CheckBox
         {
-            Text = "Prefill Battle.net SavedAccountNames email on Safe Switch",
+            Text = "Reset Battle.net login session & prefill email on Safe Switch",
             Location = new Point(20, y),
             AutoSize = true,
             Checked = session.Settings.PrefillBattleNetEmail,

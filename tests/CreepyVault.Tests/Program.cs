@@ -27,6 +27,7 @@ internal static class TestRunner
         Run("Vault atomic save leaves no plaintext or .tmp file", TestNoPlaintextOnDisk);
         Run("Preflight game guard blocks Overwatch, Valorant, and LoL", TestPreflightGameGuard);
         Run("Battle.net SavedAccountNames prefill preserves config & disables AutoLogin", TestBattleNetConfigPrefill);
+        Run("Battle.net UnifiedAuth login cache reset clears only common session state", TestBattleNetUnifiedAuthCacheReset);
         Run("RiotClientInstalls.json parser resolves custom drive install path", TestRiotInstallsParser);
         Run("SecureClipboard sets anti-history flags and sequence-checked wipe", TestSecureClipboard);
 
@@ -367,6 +368,48 @@ internal static class TestRunner
                 "SavedAccountNames order/dedup incorrect.");
             Assert(root["Client"]!["AutoLogin"]!.GetValue<string>() == "false", "AutoLogin not set to 'false'.");
             Assert(root["Games"]!["pro"]!["CustomKey"]!.GetValue<int>() == 42, "Unrelated config keys were not preserved.");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void TestBattleNetUnifiedAuthCacheReset()
+    {
+        string dir = MakeTempDir();
+        try
+        {
+            string common = Path.Combine(dir, "common");
+            string otherAcct = Path.Combine(dir, "1191019817");
+            Directory.CreateDirectory(Path.Combine(common, "Network"));
+            Directory.CreateDirectory(Path.Combine(common, "Session Storage"));
+            Directory.CreateDirectory(Path.Combine(common, "Local Storage", "leveldb"));
+            Directory.CreateDirectory(Path.Combine(common, "GPUCache"));
+            Directory.CreateDirectory(Path.Combine(otherAcct, "Network"));
+
+            string cookies = Path.Combine(common, "Network", "Cookies");
+            string journal = Path.Combine(common, "Network", "Cookies-journal");
+            string sessionLog = Path.Combine(common, "Session Storage", "000004.log");
+            string localLog = Path.Combine(common, "Local Storage", "leveldb", "000003.log");
+            string gpuData = Path.Combine(common, "GPUCache", "data_0");
+            string otherCookies = Path.Combine(otherAcct, "Network", "Cookies");
+
+            File.WriteAllText(cookies, "old-cookie");
+            File.WriteAllText(journal, "old-journal");
+            File.WriteAllText(sessionLog, "old-session");
+            File.WriteAllText(localLog, "old-local");
+            File.WriteAllText(gpuData, "keep-gpu");
+            File.WriteAllText(otherCookies, "keep-other-account");
+
+            bool cleared = LauncherGuard.TryResetBattleNetLoginCache(common);
+            Assert(cleared, "Expected TryResetBattleNetLoginCache to report cleared.");
+            Assert(!File.Exists(cookies), "common Cookies was not deleted.");
+            Assert(!File.Exists(journal), "common Cookies-journal was not deleted.");
+            Assert(!Directory.Exists(Path.Combine(common, "Session Storage")), "common Session Storage was not deleted.");
+            Assert(!Directory.Exists(Path.Combine(common, "Local Storage")), "common Local Storage was not deleted.");
+            Assert(File.Exists(gpuData), "GPUCache should be preserved.");
+            Assert(File.Exists(otherCookies), "Per-account numeric cache should be preserved.");
         }
         finally
         {

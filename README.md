@@ -27,7 +27,7 @@
 3. **100% Anti-Cheat & Launcher Safe (`src/CreepyVault/LauncherGuard.cs`):**
    - Zero memory injection, zero DLL hooks, zero anti-cheat interaction (`vgc`/`vgk` are never touched), zero game-file or Riot token tampering.
    - **Preflight Game Guard:** Hard-blocks switching whenever `Overwatch.exe`, `VALORANT-Win64-Shipping.exe`, `VALORANT.exe`, or `League of Legends.exe` is running.
-   - **Clean Launcher Cycle:** Gracefully closes only the idle launcher (`Battle.net.exe` or `RiotClientServices.exe`), optionally moves the chosen email to the front of Battle.net's `SavedAccountNames` (`Battle.net.config`) with `AutoLogin = "false"`, and relaunches cleanly.
+   - **Clean Launcher Cycle:** Gracefully closes only the idle launcher (`Battle.net.exe` or `RiotClientServices.exe`), resets Battle.net's UnifiedAuth login cookie jar (`%LOCALAPPDATA%\Battle.net\BrowserCaches\common\Network\Cookies` + `Session Storage` / `Local Storage`) and updates `SavedAccountNames` (`AutoLogin = "false"`) so Battle.net opens straight to a fresh email prompt, relaunches cleanly, and copies your Login first (`Ctrl+V` → `Enter`, then click **Copy Pass** or `Ctrl+2`).
    - **Zero Background Polling:** No background `Process.GetProcesses()` timers — `0.00%` CPU while gaming.
 
 4. **Auto-Wiping Safe Clipboard (`src/CreepyVault/SecureClipboard.cs`):**
@@ -68,6 +68,8 @@ dotnet run --project .\tests\CreepyVault.Tests\CreepyVault.Tests.csproj -c Relea
 ```
 
 ## Shortcuts
+- `Ctrl + 1` — Copy selected account Login (auto-wiping clipboard)
+- `Ctrl + 2` — Copy selected account Password (auto-wiping clipboard)
 - `Ctrl + N` — Add account
 - `Ctrl + L` — Lock vault immediately (wipes memory + clipboard)
 - `Esc` — Clear active secret from clipboard immediately

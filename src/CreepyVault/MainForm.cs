@@ -599,7 +599,12 @@ internal sealed class MainForm : Form
                 return;
             }
 
-            if (acc.HasPassword && _clipboard.CopySecretUtf8(acc.PasswordUtf8))
+            if (!string.IsNullOrWhiteSpace(acc.Login) && _clipboard.CopySecretText(acc.Login))
+            {
+                string nextHint = acc.HasPassword ? "Paste Login (Ctrl+V) · then Copy Pass" : "Paste Login (Ctrl+V)";
+                StartClipboardCountdown($"{result.Message} · {nextHint}");
+            }
+            else if (acc.HasPassword && _clipboard.CopySecretUtf8(acc.PasswordUtf8))
             {
                 StartClipboardCountdown($"{result.Message} · Password");
             }
@@ -813,6 +818,16 @@ internal sealed class MainForm : Form
         {
             e.SuppressKeyPress = true;
             AddAccount();
+        }
+        else if (e.Control && e.KeyCode == Keys.D1)
+        {
+            e.SuppressKeyPress = true;
+            CopySelectedLogin();
+        }
+        else if (e.Control && e.KeyCode == Keys.D2)
+        {
+            e.SuppressKeyPress = true;
+            CopySelectedPassword();
         }
         else if (e.KeyCode == Keys.Escape && _clipboardExpiresUtc.HasValue)
         {

@@ -12,6 +12,19 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.0.1] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.0.1-bnet-unifiedauth-reset.md`](./docs/patches/v1.0.1-bnet-unifiedauth-reset.md) · **Git tag:** `v1.0.1`
+
+### Fixed
+- **Battle.net UnifiedAuth Stuck Email (`LauncherGuard.cs`):** Modern Battle.net's UnifiedAuth login webview caches the previous account in `%LOCALAPPDATA%\Battle.net\BrowserCaches\common\` (`Network\Cookies`, `Session Storage`, `Local Storage`), redirecting straight to `/login/en/password` for the old email even after `SavedAccountNames` is updated. `Safe Switch` now clears only the `common` login cookie/storage jar (leaving GPU caches and per-account numeric caches intact) so Battle.net always opens on a clean Email input screen.
+- **2-Step Clipboard Flow (`MainForm.cs`):** `Safe Switch` now copies the account's **Login email/username** first (matching Battle.net and Riot's Login-then-Password flow) with inline guidance for **Copy Pass** next, plus `Ctrl+1` (Copy Login) and `Ctrl+2` (Copy Pass) shortcuts.
+
+### Verification
+- `.\scripts\build-release.ps1 -Version 1.0.1`: **`15/15` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.0.0] — 2026-12-14
 
 **Patch log:** [`docs/patches/v1.0.0-initial-release.md`](./docs/patches/v1.0.0-initial-release.md) · **Git tag:** `v1.0.0`

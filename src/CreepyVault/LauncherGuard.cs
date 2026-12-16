@@ -157,19 +157,25 @@ internal static class LauncherGuard
         }
 
         string extraNote = string.Empty;
-        if (account.Platform == AccountPlatform.BattleNet &&
-            settings.PrefillBattleNetEmail &&
-            !string.IsNullOrWhiteSpace(account.Login))
+        if (account.Platform == AccountPlatform.BattleNet && settings.PrefillBattleNetEmail)
         {
             string bnetConfig = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "Battle.net",
                 "Battle.net.config");
+            string bnetCommonCache = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Battle.net",
+                "BrowserCaches",
+                "common");
 
-            if (TryPrefillBattleNetConfig(bnetConfig, account.Login))
-            {
-                extraNote = " · email prefilled";
-            }
+            bool resetCache = TryResetBattleNetLoginCache(bnetCommonCache);
+            bool prefilled = !string.IsNullOrWhiteSpace(account.Login) &&
+                             TryPrefillBattleNetConfig(bnetConfig, account.Login);
+
+            if (resetCache && prefilled) extraNote = " · login session reset";
+            else if (resetCache) extraNote = " · login cookies cleared";
+            else if (prefilled) extraNote = " · email prefilled";
         }
 
         try
@@ -192,6 +198,70 @@ internal static class LauncherGuard
             : string.Empty;
 
         return new SwitchResult(true, $"Relaunched {clientName} for {account.Label}{extraNote}{riotHint}.");
+    }
+
+    internal static bool TryResetBattleNetLoginCache(string commonCacheDir)
+    {
+        if (!Directory.Exists(commonCacheDir)) return false;
+        bool clearedAny = false;
+
+        string[] cookieFiles =
+        [
+            Path.Combine(commonCacheDir, "Network", "Cookies"),
+            Path.Combine(commonCacheDir, "Network", "Cookies-journal")
+        ];
+        foreach (string file in cookieFiles)
+        {
+            if (TryDeleteFileWithRetry(file)) clearedAny = true;
+        }
+
+        string[] storageDirs =
+        [
+            Path.Combine(commonCacheDir, "Session Storage"),
+            Path.Combine(commonCacheDir, "Local Storage")
+        ];
+        foreach (string dir in storageDirs)
+        {
+            if (TryDeleteDirectoryWithRetry(dir)) clearedAny = true;
+        }
+
+        return clearedAny;
+    }
+
+    private static bool TryDeleteFileWithRetry(string path)
+    {
+        if (!File.Exists(path)) return false;
+        for (int i = 0; i < 6; i++)
+        {
+            try
+            {
+                File.Delete(path);
+                return true;
+            }
+            catch
+            {
+                Thread.Sleep(100);
+            }
+        }
+        return false;
+    }
+
+    private static bool TryDeleteDirectoryWithRetry(string path)
+    {
+        if (!Directory.Exists(path)) return false;
+        for (int i = 0; i < 6; i++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                return true;
+            }
+            catch
+            {
+                Thread.Sleep(100);
+            }
+        }
+        return false;
     }
 
     internal static bool TryPrefillBattleNetConfig(string configPath, string loginEmail)
