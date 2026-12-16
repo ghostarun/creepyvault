@@ -254,6 +254,7 @@ internal sealed class SettingsDialog : Form
     private readonly NumericUpDown _clipClearNum;
     private readonly CheckBox _prefillBnet;
     private readonly CheckBox _autoSubmitBnet;
+    private readonly CheckBox _autoSubmitRiot;
     private readonly CheckBox _lockOnMinimize;
     private readonly TextBox _bnetPath;
     private readonly TextBox _riotPath;
@@ -270,6 +271,7 @@ internal sealed class SettingsDialog : Form
     public int ClipboardClearSeconds => (int)_clipClearNum.Value;
     public bool PrefillBattleNetEmail => _prefillBnet.Checked;
     public bool AutoSubmitBattleNetLogin => _autoSubmitBnet.Checked;
+    public bool AutoSubmitRiotLogin => _autoSubmitRiot.Checked;
     public bool LockOnMinimize => _lockOnMinimize.Checked;
     public string CustomBattleNetPath => _bnetPath.Text.Trim();
     public string CustomRiotClientPath => _riotPath.Text.Trim();
@@ -286,7 +288,7 @@ internal sealed class SettingsDialog : Form
     {
         _originalMode = session.Mode;
         Text = "Security & Launcher Settings — CreepyVault";
-        ClientSize = new Size(494, 544);
+        ClientSize = new Size(494, 572);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;
@@ -382,6 +384,17 @@ internal sealed class SettingsDialog : Form
             ForeColor = UiTheme.Text
         };
         Controls.Add(_autoSubmitBnet);
+
+        y += 28;
+        _autoSubmitRiot = new CheckBox
+        {
+            Text = "Auto-submit Riot Client login (opt-in · SendInput · stops on 2FA/CAPTCHA)",
+            Location = new Point(20, y),
+            AutoSize = true,
+            Checked = session.Settings.AutoSubmitRiotLogin,
+            ForeColor = UiTheme.Text
+        };
+        Controls.Add(_autoSubmitRiot);
 
         y += 28;
         _lockOnMinimize = new CheckBox

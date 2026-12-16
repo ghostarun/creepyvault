@@ -3,7 +3,7 @@
 ## 1. Executive verdict
 
 **3.0 / 10 · HOLD THE DISCORD RELEASE**  
-17 December 2026, 04:07 IST (UTC+05:30) · GPT-6.3 Astra high · Windows 11 x64 · CreepyWatch
+17 December 2026, 04:08 IST (UTC+05:30) · GPT-6.3 Astra high · Windows 11 x64 · CreepyWatch
 
 | Release blockers | High-priority findings | Default tests registered | Live cycles that call the login pipeline | Local release hashes matched |
 |---:|---:|---:|---:|---:|
@@ -93,7 +93,9 @@ Ten means a friend can verify, install, use and recover the product without the 
 
 ## 6. Evidence & limits
 
-**Scope.** Read all seven production C# files, the application and test projects, test runner, README, changelog and release script. Read-only Git comparisons showed no differences from tag `v1.1.1` at `80ff15f8480b3f63a108eda4a272c1effb9c8e4b` for the 12 requested files or the checked EXE, ZIP and manifest. The following checks used file reads, in-memory parsing and static comparisons.
+**Scope.** Read all seven production C# files, the application and test projects, test runner, README, changelog and release script. Initial read-only Git comparisons showed no differences from tag `v1.1.1` at `80ff15f8480b3f63a108eda4a272c1effb9c8e4b` for the 12 requested files or the checked EXE, ZIP and manifest. The following checks used file reads, in-memory parsing and static comparisons.
+
+**Version boundary.** The workspace manifest changed to v1.1.2 during final verification. All references and scores apply to v1.1.1 only. I rechecked the changed source and changelog references against the v1.1.1 tag and independently hashed both tagged release blobs in memory. Both matched the original observations and the tagged manifest. Use the tagged files for line numbers.
 
 | Check | Observed result |
 |---|---|
@@ -107,4 +109,4 @@ Ten means a friend can verify, install, use and recover the product without the 
 - EXE `ae3b866087b0059be40ffd6b320d724fca50258d90078016e315dbbdd34ac367`
 - ZIP `6ccf12b287f483525e908b4590e4f07ab00b16e086aa92474696a652001ed542`
 
-**Limits.** This is a static product, privacy and release-readiness review. No build, test runner, app, launcher or game was run. No personal vault, launcher profile, interactive clipboard or local permissions were inspected. The only write was this report. Source, existing Git references, index and release artifacts were left unchanged. No live credential use, timing measurement, hostile testing, independent rebuild, network trace, malware scan or anti-cheat experiment was performed. The access policy of the remote repository, runtime adoption among friends and historical test outcomes remain unverified. UI, contention and mixed-DPI findings describe code paths or risks, not observed incidents. Official Windows, .NET and publisher references were read directly for the linked claims.
+**Limits.** This is a static product, privacy and release-readiness review. No build, test runner, app, launcher or game was run. No personal vault, launcher profile, interactive clipboard or local permissions were inspected. I wrote only this report and made no changes to source, Git state or release artifacts. No live credential use, timing measurement, hostile testing, independent rebuild, network trace, malware scan or anti-cheat experiment was performed. The access policy of the remote repository, runtime adoption among friends and historical test outcomes remain unverified. UI, contention and mixed-DPI findings describe code paths or risks, not observed incidents. Official Windows, .NET and publisher references were read directly for the linked claims.

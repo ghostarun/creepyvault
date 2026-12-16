@@ -610,10 +610,18 @@ internal sealed class MainForm : Form
             !string.IsNullOrWhiteSpace(acc.Login) &&
             acc.HasPassword;
 
-        byte[] pwSnapshot = runBnetAutoLogin ? acc.PasswordUtf8.ToArray() : Array.Empty<byte>();
+        bool runRiotAutoLogin =
+            acc.Platform == AccountPlatform.Riot &&
+            _session.Settings.AutoSubmitRiotLogin &&
+            !string.IsNullOrWhiteSpace(acc.Login) &&
+            acc.HasPassword;
+
+        bool runAutoLogin = runBnetAutoLogin || runRiotAutoLogin;
+        byte[] pwSnapshot = runAutoLogin ? acc.PasswordUtf8.ToArray() : Array.Empty<byte>();
         string accLabel = acc.Label;
         string accLogin = acc.Login;
         var settings = _session.Settings;
+        var activeSession = _session;
 
         _switchInProgress = true;
         _autoLoginCts?.Dispose();
@@ -622,7 +630,7 @@ internal sealed class MainForm : Form
 
         UpdateActionButtons();
         _clearClipBtn.Text = "Cancel";
-        _clearClipBtn.Visible = runBnetAutoLogin;
+        _clearClipBtn.Visible = runAutoLogin;
         SetStatus($"Switching launcher for {accLabel}...");
         Cursor = Cursors.WaitCursor;
 
@@ -630,6 +638,12 @@ internal sealed class MainForm : Form
         {
             SwitchResult result = await Task.Run(() => LauncherGuard.SafeSwitch(acc, settings), ct);
             RefreshPreflightIndicator();
+
+            if (!ReferenceEquals(_session, activeSession))
+            {
+                CryptographicOperations.ZeroMemory(pwSnapshot);
+                return;
+            }
 
             if (!result.Ok)
             {
@@ -661,14 +675,39 @@ internal sealed class MainForm : Form
 
                 SetStatus(loginRes.Message, isWarning: !loginRes.Ok);
             }
-            else if (!string.IsNullOrWhiteSpace(acc.Login) && _clipboard.CopySecretText(acc.Login))
+            else if (runRiotAutoLogin)
             {
-                string nextHint = acc.HasPassword ? "Paste Login (Ctrl+V) · then Copy Pass" : "Paste Login (Ctrl+V)";
-                StartClipboardCountdown($"{result.Message} · {nextHint}");
+                Cursor = Cursors.Default;
+                SwitchResult loginRes = await Task.Run(
+                    () => RiotAutoLogin.CompleteLoginAsync(
+                        accLabel,
+                        accLogin,
+                        pwSnapshot,
+                        _clipboard,
+                        hwnd => (bool)Invoke(() => BattleNetAutoLogin.BringWindowToFront(hwnd)),
+                        msg => BeginInvoke(() =>
+                        {
+                            TouchActivity();
+                            _statusText.ForeColor = UiTheme.WarnAmber;
+                            _statusText.Text = msg;
+                        }),
+                        ct),
+                    ct);
+
+                SetStatus(loginRes.Message, isWarning: !loginRes.Ok);
             }
-            else if (acc.HasPassword && _clipboard.CopySecretUtf8(acc.PasswordUtf8))
+            else if (!string.IsNullOrWhiteSpace(acc.Login))
             {
-                StartClipboardCountdown($"{result.Message} · Password");
+                // Never fall through to copying password if copying login fails
+                if (_clipboard.CopySecretText(acc.Login))
+                {
+                    string nextHint = acc.HasPassword ? "Paste Login (Ctrl+V) · then Copy Pass" : "Paste Login (Ctrl+V)";
+                    StartClipboardCountdown($"{result.Message} · {nextHint}");
+                }
+                else
+                {
+                    SetStatus($"{result.Message} · Clipboard busy — click Copy Login.", isWarning: true);
+                }
             }
             else
             {
@@ -742,6 +781,7 @@ internal sealed class MainForm : Form
             _session.Settings.ClipboardClearSeconds = dlg.ClipboardClearSeconds;
             _session.Settings.PrefillBattleNetEmail = dlg.PrefillBattleNetEmail;
             _session.Settings.AutoSubmitBattleNetLogin = dlg.AutoSubmitBattleNetLogin;
+            _session.Settings.AutoSubmitRiotLogin = dlg.AutoSubmitRiotLogin;
             _session.Settings.LockOnMinimize = dlg.LockOnMinimize;
             _session.Settings.CustomBattleNetPath = dlg.CustomBattleNetPath;
             _session.Settings.CustomRiotClientPath = dlg.CustomRiotClientPath;
@@ -773,7 +813,13 @@ internal sealed class MainForm : Form
 
     private void ClearClipboardNow(string? statusMessage)
     {
-        _clipboard.ClearIfOwned();
+        bool hadOwned = _clipboard.HasActiveSecret;
+        bool cleared = _clipboard.ClearIfOwned();
+        if (hadOwned && !cleared && _clipboard.HasActiveSecret)
+        {
+            SetStatus("Clipboard busy — click Clear Now to retry.", isWarning: true);
+            return;
+        }
         _clipboardExpiresUtc = null;
         _clipboardLabel = string.Empty;
         _clearClipBtn.Visible = false;

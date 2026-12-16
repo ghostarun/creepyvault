@@ -12,6 +12,22 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.2.0] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.2.0-riot-auto-login-and-p0-fixes.md`](./docs/patches/v1.2.0-riot-auto-login-and-p0-fixes.md) · **Git tag:** `v1.2.0`
+
+### Added
+- **Opt-In Riot Client Auto-Login (`RiotAutoLogin.cs`, `Dialogs.cs`):** Default OFF in Settings; foreground-verified `"Riot Client"` sign-in flow (`Username` → `Tab` → `Password` → `Enter` → immediate clipboard wipe), stopping cleanly on 2FA/CAPTCHA or active games.
+
+### Fixed
+- **P0 Clipboard Fallthrough (`MainForm.cs`):** A failed Login clipboard copy can no longer silently fall through to copying the Password.
+- **P0 Clipboard Wipe Accuracy (`SecureClipboard.cs`, `MainForm.cs`):** `ClearIfOwned()` now retains tracking if the clipboard is busy and reports failure instead of claiming erasure.
+
+### Verification
+- `.\scripts\build-release.ps1 -Version 1.2.0`: **`19/19` PASS**, `0` network references, `release/CreepyVault.exe` (`377.7 KB`), `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.1.2] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.1.2-riot-client-process-close.md`](./docs/patches/v1.1.2-riot-client-process-close.md) · **Git tag:** `v1.1.2`

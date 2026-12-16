@@ -25,6 +25,7 @@ internal sealed class VaultSettings
     public int ClipboardClearSeconds { get; set; } = 12;
     public bool PrefillBattleNetEmail { get; set; } = true;
     public bool AutoSubmitBattleNetLogin { get; set; } = true;
+    public bool AutoSubmitRiotLogin { get; set; } = false;
     public bool LockOnMinimize { get; set; } = false;
     public string CustomBattleNetPath { get; set; } = string.Empty;
     public string CustomRiotClientPath { get; set; } = string.Empty;
@@ -339,6 +340,7 @@ internal static class VaultStore
             w.WriteNumber("clipboardClearSeconds", Math.Clamp(session.Settings.ClipboardClearSeconds, 5, 60));
             w.WriteBoolean("prefillBattleNetEmail", session.Settings.PrefillBattleNetEmail);
             w.WriteBoolean("autoSubmitBattleNetLogin", session.Settings.AutoSubmitBattleNetLogin);
+            w.WriteBoolean("autoSubmitRiotLogin", session.Settings.AutoSubmitRiotLogin);
             w.WriteBoolean("lockOnMinimize", session.Settings.LockOnMinimize);
             w.WriteString("customBattleNetPath", session.Settings.CustomBattleNetPath ?? string.Empty);
             w.WriteString("customRiotClientPath", session.Settings.CustomRiotClientPath ?? string.Empty);
@@ -407,6 +409,7 @@ internal static class VaultStore
             else if (reader.ValueTextEquals("clipboardClearSeconds"u8)) { reader.Read(); settings.ClipboardClearSeconds = Math.Clamp(reader.GetInt32(), 5, 60); }
             else if (reader.ValueTextEquals("prefillBattleNetEmail"u8)) { reader.Read(); settings.PrefillBattleNetEmail = reader.GetBoolean(); }
             else if (reader.ValueTextEquals("autoSubmitBattleNetLogin"u8)) { reader.Read(); settings.AutoSubmitBattleNetLogin = reader.GetBoolean(); }
+            else if (reader.ValueTextEquals("autoSubmitRiotLogin"u8)) { reader.Read(); settings.AutoSubmitRiotLogin = reader.GetBoolean(); }
             else if (reader.ValueTextEquals("lockOnMinimize"u8)) { reader.Read(); settings.LockOnMinimize = reader.GetBoolean(); }
             else if (reader.ValueTextEquals("customBattleNetPath"u8)) { reader.Read(); settings.CustomBattleNetPath = reader.GetString() ?? string.Empty; }
             else if (reader.ValueTextEquals("customRiotClientPath"u8)) { reader.Read(); settings.CustomRiotClientPath = reader.GetString() ?? string.Empty; }

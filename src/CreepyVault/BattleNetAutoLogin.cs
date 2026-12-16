@@ -334,7 +334,7 @@ internal static class BattleNetAutoLogin
         }
 
         Thread.Sleep(120);
-        return IsBattleNetLoginForeground(hwnd);
+        return GetForegroundWindow() == hwnd;
     }
 
     internal static IntPtr FindBattleNetLoginWindow()

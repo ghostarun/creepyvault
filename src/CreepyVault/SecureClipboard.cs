@@ -80,18 +80,21 @@ internal sealed class SecureClipboard
     {
         if (!_ownedSequenceNumber.HasValue) return false;
         uint expected = _ownedSequenceNumber.Value;
-        _ownedSequenceNumber = null;
 
         if (GetClipboardSequenceNumber() != expected)
+        {
+            _ownedSequenceNumber = null;
             return false; // User copied something else; do not clobber it
+        }
 
         if (!OpenClipboardWithRetry())
-            return false;
+            return false; // Keep _ownedSequenceNumber so a later retry can still wipe
 
         try
         {
-            EmptyClipboard();
-            return true;
+            bool emptied = EmptyClipboard();
+            if (emptied) _ownedSequenceNumber = null;
+            return emptied;
         }
         finally
         {
