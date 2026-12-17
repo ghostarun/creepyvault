@@ -6,6 +6,7 @@ This directory stores detailed per-version engineering patch logs for every **Cr
 
 | Version | Date | Scope | Git Tag | Patch Log |
 | :---: | :---: | :--- | :---: | :--- |
+| **v1.4.2** | 2026-12-17 | Remove `Ctrl+Alt+R` Global Hotkey; Trigger Riot UIA Directly via Safe Switch | `v1.4.2` | [v1.4.2-riot-safe-switch-only.md](./v1.4.2-riot-safe-switch-only.md) |
 | **v1.4.1** | 2026-12-17 | Riot UIA `InvokePattern` Submit & Auto-Focus on Safe Switch | `v1.4.1` | [v1.4.1-riot-uia-submit-and-focus.md](./v1.4.1-riot-uia-submit-and-focus.md) |
 | **v1.4.0** | 2026-12-17 | Explicit Riot Client UIA Autofill (`Ctrl+Alt+R`, `ValuePattern.SetValue`, Zero Clipboard / Zero SendInput) | `v1.4.0` | [v1.4.0-riot-uia-autofill.md](./v1.4.0-riot-uia-autofill.md) |
 | **v1.3.0** | 2026-12-17 | Friend-Ready Hardening Pass: Critic Council P0/P1 Fixes, .NET 10 LTS, Safe Opt-In Defaults & Riot Clipboard-Only | `v1.3.0` | [v1.3.0-friend-ready-hardening.md](./v1.3.0-friend-ready-hardening.md) |

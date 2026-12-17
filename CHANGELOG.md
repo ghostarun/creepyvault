@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.4.2] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.4.2-riot-safe-switch-only.md`](./docs/patches/v1.4.2-riot-safe-switch-only.md) · **Git tag:** `v1.4.2`
+
+### Changed
+- **1-Click Safe Switch Only (`MainForm.cs`, `RiotUiaLogin.cs`, `README.md`):** Removed the global `Ctrl+Alt+R` hotkey (`RegisterHotKey` / `WndProc`); Riot UIA autofill + submit runs directly from the **Safe Switch** button inside CreepyVault.
+
+### Verification
+- `.\scripts\build-release.ps1`: **`19/19` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.4.1] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.4.1-riot-uia-submit-and-focus.md`](./docs/patches/v1.4.1-riot-uia-submit-and-focus.md) · **Git tag:** `v1.4.1`
