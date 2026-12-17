@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.6.0] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.6.0-pin-dpapi-unlock.md`](./docs/patches/v1.6.0-pin-dpapi-unlock.md) · **Git tag:** `v1.6.0`
+
+### Added
+- **PIN + Windows DPAPI Unlock Mode (`Vault.cs`, `MainForm.cs`, `Dialogs.cs`):** Added `UnlockMode.PinAndDpapi` accepting a **4–12 digit numeric PIN** (`0–9`) combined with Windows DPAPI (`CryptProtectData` + `PBKDF2-HMAC-SHA256 600k` + `HKDF-SHA256` -> `AES-256-GCM`), available at first-run Setup and switchable anytime in Settings (with 500ms failed-PIN backoff).
+
+### Verification
+- `.\scripts\build-release.ps1`: **`22/22` PASS**, `0` network references, updated `release/CreepyVault.exe`, `release/CreepyVault-v1.6.0-win-x64-portable.zip`, & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.5.1] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.5.1-runtime-auto-installer.md`](./docs/patches/v1.5.1-runtime-auto-installer.md) · **Git tag:** `v1.5.1`
