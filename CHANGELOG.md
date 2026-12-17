@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.4.3] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.4.3-riot-uia-auto-signout.md`](./docs/patches/v1.4.3-riot-uia-auto-signout.md) · **Git tag:** `v1.4.3`
+
+### Added
+- **Pure-UIA Riot Client Auto Sign Out (`RiotUiaLogin.cs`):** When Riot Client opens already signed in on Home, `Safe Switch` opens the top-right profile menu and invokes `MenuItem Name='Sign Out'` via Windows UIA `InvokePattern`, waits for the Sign In screen, then fills `username` + `password` (`ValuePattern.SetValue`) and submits (`InvokePattern.Invoke`) — 100% pure UIA (zero `SendInput`, zero pixel clicks, zero YAML/token tampering).
+
+### Verification
+- `.\scripts\build-release.ps1`: **`19/19` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.4.2] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.4.2-riot-safe-switch-only.md`](./docs/patches/v1.4.2-riot-safe-switch-only.md) · **Git tag:** `v1.4.2`
