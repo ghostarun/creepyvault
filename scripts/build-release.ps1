@@ -52,6 +52,7 @@ $StageDir = Join-Path $RepoRoot 'artifacts\zip-stage'
 if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 Copy-Item -Force $ExeDst (Join-Path $StageDir 'CreepyVault.exe')
+Copy-Item -Force (Join-Path $RepoRoot 'scripts\Run-CreepyVault.bat') (Join-Path $StageDir 'Run-CreepyVault.bat')
 Copy-Item -Force (Join-Path $RepoRoot 'README.md') (Join-Path $StageDir 'README.md')
 Compress-Archive -Path (Join-Path $StageDir '*') -DestinationPath $ZipDst -Force
 
