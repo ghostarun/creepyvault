@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [2.0.0] — 2026-12-18
+
+**Patch log:** [`docs/patches/v2.0.0-2027-ui-redesign.md`](./docs/patches/v2.0.0-2027-ui-redesign.md) · **Git tag:** `v2.0.0`
+
+### Changed
+- **2027 Native Windows 11 UI Redesign (`UiControls.cs`, `MainForm.cs`, `Dialogs.cs`):** Anti-aliased custom `PillButton`, `RoundedCardPanel`, and `StatusPillLabel` controls, matched obsidian DWM caption/border chrome, floating rounded account cards with tinted `BNET`/`RIOT` pills and `Ready`/`No Pass` badges, live filter counts, and instant account search (`Ctrl+F`) — zero NuGet packages, zero network, `477.7 KB`.
+
+### Verification
+- `.\scripts\build-release.ps1`: **`22/22` PASS**, `0` network references, updated `release/CreepyVault.exe`, `release/CreepyVault-v2.0.0-win-x64-portable.zip`, & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.6.0] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.6.0-pin-dpapi-unlock.md`](./docs/patches/v1.6.0-pin-dpapi-unlock.md) · **Git tag:** `v1.6.0`
