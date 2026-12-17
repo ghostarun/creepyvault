@@ -1,2 +1,2 @@
-0b9c4f397d4d5cdd7c3b3e175d239dc464e5e8c6b98480788f70f1952a2749d0  CreepyVault.exe
-38f1fbc1b99e3a0c72c529b23dfbe47d39fa6faebcca60609b50dc936600994f  CreepyVault-v1.4.5-win-x64-portable.zip
+dea9f9d562873a8fe49124e328eeb53c60c2e8763c4d459d79231931d3f2ba15  CreepyVault.exe
+ef413a4c8394284d669fa5ffa72aa98c068b756c6d50cfa5865578bb7f467553  CreepyVault-v1.5.0-win-x64-portable.zip

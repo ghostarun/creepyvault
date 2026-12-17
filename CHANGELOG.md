@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.5.0] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.5.0-portable-encrypted-backup.md`](./docs/patches/v1.5.0-portable-encrypted-backup.md) · **Git tag:** `v1.5.0`
+
+### Added
+- **Offline Portable Encrypted Backup Export / Import (`Vault.cs`, `Dialogs.cs`, `MainForm.cs`):** Added **Export Backup...** and **Import Backup...** inside Settings using passphrase-encrypted `.cvbak` files (`AES-256-GCM + AAD + PBKDF2-HMAC-SHA256 600k`, never tied to DPAPI) so you can migrate your vault cleanly to another PC or after a Windows reinstall. Re-importing merges and deduplicates by `Platform + Login`.
+
+### Verification
+- `.\scripts\build-release.ps1`: **`20/20` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.4.5] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.4.5-riot-stale-hwnd-fix.md`](./docs/patches/v1.4.5-riot-stale-hwnd-fix.md) · **Git tag:** `v1.4.5`
