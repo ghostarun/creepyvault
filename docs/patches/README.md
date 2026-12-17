@@ -6,6 +6,7 @@ This directory stores detailed per-version engineering patch logs for every **Cr
 
 | Version | Date | Scope | Git Tag | Patch Log |
 | :---: | :---: | :--- | :---: | :--- |
+| **v2.1.0** | 2026-12-18 | Full 2027 Pure-WPF UI Redesign by Opus 5.5 (Zero WinForms, Dimmed Overlays, 12-Dot PIN, 4px Scrollbars) | `v2.1.0` | [v2.1.0-opus-wpf-redesign.md](./v2.1.0-opus-wpf-redesign.md) |
 | **v2.0.0** | 2026-12-18 | 2027 Native Windows 11 UI Redesign (Floating Cards, Pill Controls, Search & DWM Chrome) | `v2.0.0` | [v2.0.0-2027-ui-redesign.md](./v2.0.0-2027-ui-redesign.md) |
 | **v1.6.0** | 2026-12-17 | Add PIN + Windows DPAPI Unlock Mode (4–12 Digits) | `v1.6.0` | [v1.6.0-pin-dpapi-unlock.md](./v1.6.0-pin-dpapi-unlock.md) |
 | **v1.5.1** | 2026-12-17 | Bundle `Run-CreepyVault.bat` 1-Click `.NET 10` Runtime Auto-Installer in Portable ZIP | `v1.5.1` | [v1.5.1-runtime-auto-installer.md](./v1.5.1-runtime-auto-installer.md) |

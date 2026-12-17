@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [2.1.0] — 2026-12-18
+
+**Patch log:** [`docs/patches/v2.1.0-opus-wpf-redesign.md`](./docs/patches/v2.1.0-opus-wpf-redesign.md) · **Git tag:** `v2.1.0`
+
+### Changed
+- **Full 2027 Pure-WPF UI Redesign (`Theme.xaml`, `Ui.cs`, `MainWindow.xaml`, `MainWindow.xaml.cs`):** Replaced all WinForms UI (`MainForm.cs`, `UiControls.cs`, `Dialogs.cs` removed) with a ground-up pure-WPF 2-pane obsidian desktop app featuring 4px dark overlay scrollbars, Segoe Fluent icons, Cascadia Mono, responsive 1/2/3-column account card grid with inline actions, dimmed in-window overlay dialogs (Add/Edit, Settings with toggle switches & steppers, `.cvbak` Export/Import, Delete), 12-dot PIN indicator, async unlock with wrong-secret shake animation, shrinking amber clipboard-wipe bar, immediate save on `.cvbak` import, and bring-to-front on second launch.
+
+### Verification
+- `.\scripts\build-release.ps1`: **`22/22` PASS**, `0` warnings, `0` network references, `release/CreepyVault.exe` (`629.7 KB`), `release/CreepyVault-v2.1.0-win-x64-portable.zip` (`450.5 KB`), `release/SHA256SUMS.txt`.
+
+---
+
 ## [2.0.0] — 2026-12-18
 
 **Patch log:** [`docs/patches/v2.0.0-2027-ui-redesign.md`](./docs/patches/v2.0.0-2027-ui-redesign.md) · **Git tag:** `v2.0.0`
