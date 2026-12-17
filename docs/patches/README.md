@@ -6,6 +6,7 @@ This directory stores detailed per-version engineering patch logs for every **Cr
 
 | Version | Date | Scope | Git Tag | Patch Log |
 | :---: | :---: | :--- | :---: | :--- |
+| **v1.5.1** | 2026-12-17 | Bundle `Run-CreepyVault.bat` 1-Click `.NET 10` Runtime Auto-Installer in Portable ZIP | `v1.5.1` | [v1.5.1-runtime-auto-installer.md](./v1.5.1-runtime-auto-installer.md) |
 | **v1.5.0** | 2026-12-17 | Offline Portable Encrypted Backup Export / Import (`.cvbak`, Cross-PC AES-256-GCM) | `v1.5.0` | [v1.5.0-portable-encrypted-backup.md](./v1.5.0-portable-encrypted-backup.md) |
 | **v1.4.5** | 2026-12-17 | Fix `ElementNotAvailableException` on Stale Riot HWND During Sign Out Transition | `v1.4.5` | [v1.4.5-riot-stale-hwnd-fix.md](./v1.4.5-riot-stale-hwnd-fix.md) |
 | **v1.4.4** | 2026-12-17 | Add UIA `password.SetFocus()` + `Enter` Submit Fallback for Riot Client | `v1.4.4` | [v1.4.4-riot-enter-submit-fallback.md](./v1.4.4-riot-enter-submit-fallback.md) |

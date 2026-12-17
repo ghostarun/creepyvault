@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.5.1] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.5.1-runtime-auto-installer.md`](./docs/patches/v1.5.1-runtime-auto-installer.md) · **Git tag:** `v1.5.1`
+
+### Added
+- **1-Click `.NET 10` Runtime Auto-Installer (`scripts/Run-CreepyVault.bat`):** Bundled inside the portable ZIP; detects whether `.NET 10 Desktop Runtime (x64)` is installed, launches `CreepyVault.exe` immediately if present, or auto-installs `Microsoft.DotNet.DesktopRuntime.10` via Windows `winget` (with official Microsoft download page fallback) while keeping `CreepyVault.exe` 100% zero-network.
+
+### Verification
+- `.\scripts\build-release.ps1`: **`20/20` PASS**, `0` network references, updated `release/CreepyVault.exe`, `release/CreepyVault-v1.5.1-win-x64-portable.zip`, & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.5.0] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.5.0-portable-encrypted-backup.md`](./docs/patches/v1.5.0-portable-encrypted-backup.md) · **Git tag:** `v1.5.0`
