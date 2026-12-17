@@ -61,3 +61,11 @@ dotnet run --project .\tests\CreepyVault.Tests\CreepyVault.Tests.csproj -c Relea
 - `Ctrl + N` — Add account
 - `Ctrl + L` — Lock vault immediately
 - `Esc` — Clear active secret from clipboard / cancel Battle.net auto-login
+
+---
+
+## Downloads & License
+
+- **Latest Portable Windows Release (`v1.6.0` + `SHA256SUMS.txt`):** [**GitHub Releases**](https://github.com/ghostarun/creepyvault/releases/latest)
+- **Release History & Patch Logs:** [**CHANGELOG.md**](./CHANGELOG.md) · [**docs/patches/**](./docs/patches/README.md)
+- **License:** [MIT License](./LICENSE)
