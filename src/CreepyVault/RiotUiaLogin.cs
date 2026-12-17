@@ -40,9 +40,11 @@ internal static class RiotUiaLogin
 
             bringToFrontOnUiThread(riotHwnd);
 
-            // Wait up to 8s for Sign In fields to appear (if already signed in on Home, stop cleanly)
-            var formDeadline = DateTime.UtcNow.AddSeconds(8);
+            // Wait up to 6s for Sign In fields to appear; if already signed in on Home, auto-invoke Sign Out via UIA
+            var formDeadline = DateTime.UtcNow.AddSeconds(6);
             bool foundSignIn = false;
+            bool attemptedSignOut = false;
+
             while (DateTime.UtcNow < formDeadline)
             {
                 ct.ThrowIfCancellationRequested();
@@ -54,11 +56,22 @@ internal static class RiotUiaLogin
                     foundSignIn = true;
                     break;
                 }
+
+                if (!attemptedSignOut && DateTime.UtcNow >= formDeadline.AddSeconds(-3.5))
+                {
+                    attemptedSignOut = true;
+                    reportStatus("Riot Client is signed in — signing out via UIA...");
+                    if (TryAutoSignOutViaUia(riotHwnd))
+                    {
+                        formDeadline = DateTime.UtcNow.AddSeconds(10);
+                    }
+                }
+
                 await Task.Delay(250, ct);
             }
 
             if (!foundSignIn)
-                return new SwitchResult(true, "Riot Client focused · If already signed in, click Sign Out, then click Safe Switch again.");
+                return new SwitchResult(true, "Riot Client focused · Click Sign Out, then click Safe Switch again.");
 
             bringToFrontOnUiThread(riotHwnd);
             reportStatus($"Filling Riot Sign In for {accountLabel} via UIA...");
@@ -172,6 +185,59 @@ internal static class RiotUiaLogin
                 if (btn.Current.IsEnabled &&
                     btn.TryGetCurrentPattern(InvokePattern.Pattern, out object? obj) &&
                     obj is InvokePattern inv)
+                {
+                    inv.Invoke();
+                    return true;
+                }
+            }
+            catch { /* Ignore stale element */ }
+        }
+        return false;
+    }
+
+    private static bool TryAutoSignOutViaUia(IntPtr hwnd)
+    {
+        try
+        {
+            var root = AutomationElement.FromHandle(hwnd);
+            if (TryInvokeNamedControl(root, "Sign Out"))
+                return true;
+
+            // Open the top-right user avatar/profile menu via UIA InvokePattern, then invoke "Sign Out"
+            var btnCond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
+            foreach (AutomationElement btn in root.FindAll(TreeScope.Descendants, btnCond))
+            {
+                var cur = btn.Current;
+                if (!cur.IsEnabled || cur.IsOffscreen) continue;
+                string name = cur.Name ?? string.Empty;
+                if (name.Contains("Sign Out", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Account Details", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Profile", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (btn.TryGetCurrentPattern(InvokePattern.Pattern, out object? obj) && obj is InvokePattern inv)
+                    {
+                        inv.Invoke();
+                        Thread.Sleep(350);
+                        if (TryInvokeNamedControl(root, "Sign Out"))
+                            return true;
+                    }
+                }
+            }
+        }
+        catch { /* Best-effort UIA sign-out */ }
+        return false;
+    }
+
+    private static bool TryInvokeNamedControl(AutomationElement root, string exactName)
+    {
+        var nameCond = new PropertyCondition(AutomationElement.NameProperty, exactName);
+        foreach (AutomationElement el in root.FindAll(TreeScope.Descendants, nameCond))
+        {
+            try
+            {
+                var cur = el.Current;
+                if (!cur.IsEnabled || cur.IsOffscreen) continue;
+                if (el.TryGetCurrentPattern(InvokePattern.Pattern, out object? obj) && obj is InvokePattern inv)
                 {
                     inv.Invoke();
                     return true;
