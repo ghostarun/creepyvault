@@ -35,6 +35,7 @@ internal static class TestRunner
         Run("Battle.net log snapshot ignores closing previous log and detects new log", TestBattleNetLogSnapshotIgnoresClosingPreviousLog);
         Run("Battle.net 4-account sequential swap log state machine", TestBattleNetFourCycleSequentialSwitches);
         Run("VaultSettings persists AutoSubmitBattleNetLogin toggle", TestVaultSettingsAutoSubmitPersistence);
+        Run("Portable .cvbak backup exports DPAPI vault and merges cleanly on another PC", TestPortableBackupExportAndImportMerge);
         Run("RiotClientInstalls.json parser resolves custom drive install path", TestRiotInstallsParser);
         Run("SecureClipboard sets anti-history flags and sequence-checked wipe", TestSecureClipboard);
 
@@ -539,6 +540,46 @@ internal static class TestRunner
             using var loaded = VaultStore.Load(path, ReadOnlySpan<byte>.Empty);
             Assert(loaded.Settings.AutoSubmitBattleNetLogin, "AutoSubmitBattleNetLogin = true was not persisted.");
             Assert(loaded.Settings.PrefillBattleNetEmail, "PrefillBattleNetEmail = true was not persisted.");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void TestPortableBackupExportAndImportMerge()
+    {
+        string dir = MakeTempDir();
+        try
+        {
+            string backupPath = Path.Combine(dir, "portable.cvbak");
+            using var source = new VaultSession { Mode = UnlockMode.WindowsDpapi };
+            var a1 = new AccountRecord { Platform = AccountPlatform.BattleNet, Label = "Main", Login = "main@test.local" };
+            a1.SetPasswordChars("BnetPass!1".AsSpan());
+            var a2 = new AccountRecord { Platform = AccountPlatform.Riot, Label = "Valo", Login = "riot_user" };
+            a2.SetPasswordChars("RiotPass!2".AsSpan());
+            source.Accounts.Add(a1);
+            source.Accounts.Add(a2);
+
+            VaultStore.ExportPortableBackup(backupPath, source, "PortableBackup#2026"u8);
+            Assert(VaultStore.PeekUnlockMode(backupPath) == UnlockMode.MasterPassphrase, "Backup must be MasterPassphrase (cross-PC portable).");
+
+            // Simulate importing on another PC into a fresh vault
+            using var target = new VaultSession { Mode = UnlockMode.WindowsDpapi };
+            using (var imported = VaultStore.ImportPortableBackup(backupPath, "PortableBackup#2026"u8))
+            {
+                int merged = VaultStore.MergeAccounts(target, imported);
+                Assert(merged == 2 && target.Accounts.Count == 2, "Expected 2 accounts merged.");
+                Assert(Encoding.UTF8.GetString(target.Accounts[0].PasswordUtf8) == "BnetPass!1", "Bnet password mismatch.");
+                Assert(Encoding.UTF8.GetString(target.Accounts[1].PasswordUtf8) == "RiotPass!2", "Riot password mismatch.");
+            }
+
+            // Re-importing the same backup must deduplicate (still 2 accounts)
+            using (var imported2 = VaultStore.ImportPortableBackup(backupPath, "PortableBackup#2026"u8))
+            {
+                VaultStore.MergeAccounts(target, imported2);
+                Assert(target.Accounts.Count == 2, "Duplicate accounts created on re-import.");
+            }
         }
         finally
         {

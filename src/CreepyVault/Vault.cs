@@ -313,6 +313,83 @@ internal static class VaultStore
         }
     }
 
+    public static void ExportPortableBackup(string backupPath, VaultSession source, ReadOnlySpan<byte> backupPassphraseUtf8)
+    {
+        if (backupPassphraseUtf8.IsEmpty)
+            throw new InvalidOperationException("A backup passphrase is required for portable export.");
+
+        using var exportSession = new VaultSession { Mode = UnlockMode.MasterPassphrase };
+        exportSession.SetSessionPassphrase(backupPassphraseUtf8);
+        exportSession.Settings = new VaultSettings
+        {
+            AutoLockMinutes = source.Settings.AutoLockMinutes,
+            ClipboardClearSeconds = source.Settings.ClipboardClearSeconds,
+            PrefillBattleNetEmail = source.Settings.PrefillBattleNetEmail,
+            AutoSubmitBattleNetLogin = source.Settings.AutoSubmitBattleNetLogin,
+            LockOnMinimize = source.Settings.LockOnMinimize
+        };
+
+        foreach (var acc in source.Accounts)
+        {
+            var copy = new AccountRecord
+            {
+                Id = acc.Id,
+                Platform = acc.Platform,
+                Label = acc.Label,
+                Handle = acc.Handle,
+                Login = acc.Login,
+                Notes = acc.Notes
+            };
+            copy.SetPasswordUtf8(acc.PasswordUtf8);
+            exportSession.Accounts.Add(copy);
+        }
+
+        Save(backupPath, exportSession);
+    }
+
+    public static VaultSession ImportPortableBackup(string backupPath, ReadOnlySpan<byte> backupPassphraseUtf8)
+    {
+        var mode = PeekUnlockMode(backupPath);
+        if (mode != UnlockMode.MasterPassphrase)
+            throw new CryptographicException("This file is tied to Windows DPAPI on its original PC. Export a portable .cvbak backup instead.");
+
+        return Load(backupPath, backupPassphraseUtf8);
+    }
+
+    public static int MergeAccounts(VaultSession target, VaultSession imported)
+    {
+        int addedOrUpdated = 0;
+        foreach (var src in imported.Accounts)
+        {
+            var existing = target.Accounts.FirstOrDefault(a =>
+                a.Platform == src.Platform &&
+                string.Equals(a.Login, src.Login, StringComparison.OrdinalIgnoreCase));
+
+            if (existing is not null)
+            {
+                existing.Label = src.Label;
+                existing.Handle = src.Handle;
+                existing.Notes = src.Notes;
+                if (src.HasPassword) existing.SetPasswordUtf8(src.PasswordUtf8);
+            }
+            else
+            {
+                var copy = new AccountRecord
+                {
+                    Platform = src.Platform,
+                    Label = src.Label,
+                    Handle = src.Handle,
+                    Login = src.Login,
+                    Notes = src.Notes
+                };
+                copy.SetPasswordUtf8(src.PasswordUtf8);
+                target.Accounts.Add(copy);
+            }
+            addedOrUpdated++;
+        }
+        return addedOrUpdated;
+    }
+
     private static void CombineKeys(ReadOnlySpan<byte> pbkdf2Key, ReadOnlySpan<byte> dpapiSecret, ReadOnlySpan<byte> salt, Span<byte> output)
     {
         byte[] ikm = new byte[pbkdf2Key.Length + dpapiSecret.Length];

@@ -258,6 +258,7 @@ internal sealed class SettingsDialog : Form
     private readonly TextBox _bnetPath;
     private readonly TextBox _riotPath;
     private readonly UnlockMode _originalMode;
+    public bool ImportedAccounts { get; private set; }
 
     public UnlockMode ChosenMode => _modeBox.SelectedIndex switch
     {
@@ -286,7 +287,7 @@ internal sealed class SettingsDialog : Form
     {
         _originalMode = session.Mode;
         Text = "Security & Launcher Settings — CreepyVault";
-        ClientSize = new Size(494, 544);
+        ClientSize = new Size(494, 594);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;
@@ -419,6 +420,18 @@ internal sealed class SettingsDialog : Form
         Controls.Add(browseRiot);
 
         y += 54;
+        Controls.Add(Pos(UiTheme.MakeLabel("Portable Encrypted Backup (.cvbak — works on any PC)", muted: true, UiTheme.SmallFont), 20, y));
+        var exportBtn = UiTheme.MakeButton("Export Backup...", width: 138, height: 28);
+        exportBtn.Location = new Point(20, y + 18);
+        exportBtn.Click += (_, _) => RunExportBackup(session);
+        Controls.Add(exportBtn);
+
+        var importBtn = UiTheme.MakeButton("Import Backup...", width: 138, height: 28);
+        importBtn.Location = new Point(168, y + 18);
+        importBtn.Click += (_, _) => RunImportBackup(session);
+        Controls.Add(importBtn);
+
+        y += 54;
         Controls.Add(Pos(UiTheme.MakeLabel($"Vault file: {vaultPath}", muted: true, UiTheme.SmallFont), 20, y));
 
         y += 34;
@@ -474,6 +487,72 @@ internal sealed class SettingsDialog : Form
         Close();
     }
 
+    private void RunExportBackup(VaultSession session)
+    {
+        using var passDlg = new BackupPassphraseDialog(confirmMode: true);
+        if (passDlg.ShowDialog(this) != DialogResult.OK) return;
+
+        using var saveDlg = new SaveFileDialog
+        {
+            Filter = "CreepyVault Portable Backup (*.cvbak)|*.cvbak",
+            FileName = $"CreepyVault-Backup-{DateTime.Now:yyyy-MM-dd}.cvbak",
+            OverwritePrompt = true
+        };
+        if (saveDlg.ShowDialog(this) != DialogResult.OK) return;
+
+        byte[] passUtf8 = passDlg.ExtractPassphraseUtf8AndClear();
+        try
+        {
+            VaultStore.ExportPortableBackup(saveDlg.FileName, session, passUtf8);
+            MessageBox.Show(this, $"Exported {session.Accounts.Count} account(s) to encrypted portable backup:\n{saveDlg.FileName}",
+                "CreepyVault Backup", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Export failed: {ex.Message}", "CreepyVault Backup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(passUtf8);
+        }
+    }
+
+    private void RunImportBackup(VaultSession session)
+    {
+        using var openDlg = new OpenFileDialog
+        {
+            Filter = "CreepyVault Portable Backup (*.cvbak)|*.cvbak|All Files (*.*)|*.*",
+            CheckFileExists = true
+        };
+        if (openDlg.ShowDialog(this) != DialogResult.OK) return;
+
+        using var passDlg = new BackupPassphraseDialog(confirmMode: false);
+        if (passDlg.ShowDialog(this) != DialogResult.OK) return;
+
+        byte[] passUtf8 = passDlg.ExtractPassphraseUtf8AndClear();
+        try
+        {
+            using var imported = VaultStore.ImportPortableBackup(openDlg.FileName, passUtf8);
+            int count = VaultStore.MergeAccounts(session, imported);
+            ImportedAccounts = true;
+            MessageBox.Show(this, $"Imported {count} account(s). Click 'Save & Re-Encrypt' to persist them to your local vault.",
+                "CreepyVault Import", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (CryptographicException ex)
+        {
+            MessageBox.Show(this, $"Wrong backup passphrase or invalid backup file.\n({ex.Message})",
+                "CreepyVault Import", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Import failed: {ex.Message}", "CreepyVault Import", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(passUtf8);
+        }
+    }
+
     private void PickExe(TextBox target)
     {
         using var dlg = new OpenFileDialog
@@ -505,5 +584,102 @@ internal sealed class SettingsDialog : Form
     {
         c.Location = new Point(x, y);
         return c;
+    }
+}
+
+internal sealed class BackupPassphraseDialog : Form
+{
+    private readonly TextBox _pass;
+    private readonly TextBox? _confirm;
+
+    public byte[] ExtractPassphraseUtf8AndClear()
+    {
+        string raw = _pass.Text;
+        _pass.Clear();
+        _confirm?.Clear();
+        return string.IsNullOrEmpty(raw) ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(raw);
+    }
+
+    public BackupPassphraseDialog(bool confirmMode)
+    {
+        Text = confirmMode ? "Set Backup Passphrase — CreepyVault" : "Enter Backup Passphrase — CreepyVault";
+        ClientSize = new Size(380, confirmMode ? 176 : 138);
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        StartPosition = FormStartPosition.CenterParent;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        BackColor = UiTheme.Bg;
+        ForeColor = UiTheme.Text;
+        Font = UiTheme.BodyFont;
+
+        var lbl = UiTheme.MakeLabel(
+            confirmMode ? "Choose a passphrase (min 8 chars) for this portable .cvbak:" : "Enter the passphrase used to encrypt this .cvbak:",
+            muted: true, UiTheme.SmallFont);
+        lbl.Location = new Point(18, 16);
+        Controls.Add(lbl);
+
+        _pass = UiTheme.MakeTextBox(password: true, placeholder: "Backup passphrase");
+        _pass.SetBounds(18, 38, 344, 26);
+        Controls.Add(_pass);
+
+        int btnY = 82;
+        if (confirmMode)
+        {
+            _confirm = UiTheme.MakeTextBox(password: true, placeholder: "Confirm backup passphrase");
+            _confirm.SetBounds(18, 74, 344, 26);
+            Controls.Add(_confirm);
+            btnY = 120;
+        }
+
+        var cancelBtn = UiTheme.MakeButton("Cancel", width: 86, height: 30);
+        cancelBtn.Location = new Point(176, btnY);
+        cancelBtn.DialogResult = DialogResult.Cancel;
+        Controls.Add(cancelBtn);
+
+        var okBtn = UiTheme.MakeButton(confirmMode ? "Continue" : "Decrypt", primary: true, width: 92, height: 30);
+        okBtn.Location = new Point(270, btnY);
+        okBtn.Click += (_, _) =>
+        {
+            if (confirmMode)
+            {
+                if (_pass.Text.Length < 8)
+                {
+                    MessageBox.Show(this, "Use at least 8 characters for the backup passphrase.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (_pass.Text != _confirm!.Text)
+                {
+                    MessageBox.Show(this, "Passphrases do not match.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+            else if (string.IsNullOrEmpty(_pass.Text))
+            {
+                MessageBox.Show(this, "Enter the backup passphrase.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            DialogResult = DialogResult.OK;
+            Close();
+        };
+        Controls.Add(okBtn);
+
+        AcceptButton = okBtn;
+        CancelButton = cancelBtn;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        UiTheme.ApplyDarkTitleBar(this);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        if (DialogResult != DialogResult.OK)
+        {
+            _pass.Clear();
+            _confirm?.Clear();
+        }
+        base.OnFormClosed(e);
     }
 }

@@ -813,8 +813,9 @@ internal sealed class MainForm : Form
             _session.Settings.CustomRiotClientPath = dlg.CustomRiotClientPath;
 
             SaveCurrentSession();
+            RefreshAccountList();
             _headerModeLabel.Text = $"Mode: {FormatMode(_session.Mode)} · Auto-lock {_session.Settings.AutoLockMinutes}m";
-            SetStatus("Settings saved and vault re-encrypted.");
+            SetStatus(dlg.ImportedAccounts ? "Imported backup accounts and saved vault." : "Settings saved and vault re-encrypted.");
         }
         finally
         {
