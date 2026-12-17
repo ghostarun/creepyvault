@@ -12,6 +12,19 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.4.0] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.4.0-riot-uia-autofill.md`](./docs/patches/v1.4.0-riot-uia-autofill.md) · **Git tag:** `v1.4.0`
+
+### Added
+- **Explicit Riot Client UIA Autofill (`RiotUiaLogin.cs`, `MainForm.cs`):** Press **`Ctrl+Alt+R`** while focused on Riot Client's Sign In screen (with a Riot account selected) to fill `AutomationId='username'` and `AutomationId='password'` (`IsPassword == true`) directly via Windows UI Automation `ValuePattern.SetValue()`. Zero `SendInput`, zero pixel clicks, zero clipboard exposure, zero NuGet packages, and fails closed on Home/EULA/Patch/CAPTCHA.
+
+### Verification
+- Live Riot Client UIA probe + synthetic `ValuePattern.SetValue` read-back: **PASS**.
+- `.\scripts\build-release.ps1`: **`19/19` PASS**, `0` network references, `release/CreepyVault.exe` (`460.2 KB`), `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.3.0] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.3.0-friend-ready-hardening.md`](./docs/patches/v1.3.0-friend-ready-hardening.md) · **Git tag:** `v1.3.0`
