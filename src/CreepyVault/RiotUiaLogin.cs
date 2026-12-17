@@ -51,7 +51,7 @@ internal static class RiotUiaLogin
                 if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
                     return new SwitchResult(false, $"Aborted: {activeGame} started.");
 
-                if (TryLocateSignInFields(riotHwnd, out _, out _, out _))
+                if (TryLocateSignInFields(riotHwnd, out _, out _, out _, out _))
                 {
                     foundSignIn = true;
                     break;
@@ -119,7 +119,7 @@ internal static class RiotUiaLogin
             if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
                 return new SwitchResult(false, $"Blocked: {activeGame} is running.");
 
-            if (!TryLocateSignInFields(hwnd, out var userVal, out _, out string reason))
+            if (!TryLocateSignInFields(hwnd, out var userVal, out _, out _, out string reason))
                 return new SwitchResult(false, reason);
 
             // Snapshot disabled buttons before fill so we can uniquely identify the Sign In arrow button once React enables it
@@ -135,16 +135,27 @@ internal static class RiotUiaLogin
             if (GetForegroundWindow() != hwnd || !IsRiotClientWindow(hwnd))
                 return new SwitchResult(false, "Focus left Riot Client — password not entered.");
 
-            if (!TryLocateSignInFields(hwnd, out _, out var passVal2, out string reason2))
+            if (!TryLocateSignInFields(hwnd, out _, out var passEl2, out var passVal2, out string reason2))
                 return new SwitchResult(false, $"Form changed before password: {reason2}");
 
             string pw = Encoding.UTF8.GetString(passwordUtf8);
             passVal2.SetValue(pw);
 
-            // Step 3: Wait briefly for React to enable the Sign In arrow button and invoke it via UIA InvokePattern
-            Thread.Sleep(180);
-            if (GetForegroundWindow() == hwnd && IsRiotClientWindow(hwnd) && TryInvokeNewlyEnabledSubmit(disabledBefore))
-                return new SwitchResult(true, $"Submitted Riot Sign In for {accountLabel} via UIA (zero clipboard).");
+            // Step 3: Wait briefly for React to enable the Sign In arrow button; invoke via UIA or focus password + Enter
+            Thread.Sleep(220);
+            if (GetForegroundWindow() == hwnd && IsRiotClientWindow(hwnd))
+            {
+                if (TryInvokeNewlyEnabledSubmit(disabledBefore))
+                    return new SwitchResult(true, $"Submitted Riot Sign In for {accountLabel} via UIA (zero clipboard).");
+
+                try { passEl2.SetFocus(); } catch { }
+                Thread.Sleep(80);
+                if (GetForegroundWindow() == hwnd && IsRiotClientWindow(hwnd))
+                {
+                    SendEnterKey();
+                    return new SwitchResult(true, $"Submitted Riot Sign In for {accountLabel} (UIA fill + Enter, zero clipboard).");
+                }
+            }
 
             return new SwitchResult(true, $"Filled Riot Sign In for {accountLabel} via UIA (zero clipboard) — press Enter.");
         }
@@ -267,10 +278,12 @@ internal static class RiotUiaLogin
     private static bool TryLocateSignInFields(
         IntPtr hwnd,
         out ValuePattern usernamePattern,
+        out AutomationElement passwordElement,
         out ValuePattern passwordPattern,
         out string errorReason)
     {
         usernamePattern = null!;
+        passwordElement = null!;
         passwordPattern = null!;
         errorReason = string.Empty;
 
@@ -325,6 +338,7 @@ internal static class RiotUiaLogin
         }
 
         usernamePattern = uPat;
+        passwordElement = passEl;
         passwordPattern = pPat;
         return true;
     }
@@ -350,6 +364,35 @@ internal static class RiotUiaLogin
             return false;
         }
     }
+
+    private static void SendEnterKey()
+    {
+        var inputs = new Input[]
+        {
+            new() { type = 1, u = new InputUnion { ki = new KeybdInput { wVk = 0x0D, dwFlags = 0 } } },
+            new() { type = 1, u = new InputUnion { ki = new KeybdInput { wVk = 0x0D, dwFlags = 2 } } }
+        };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input { public uint type; public InputUnion u; }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion
+    {
+        [FieldOffset(0)] public MouseInput mi;
+        [FieldOffset(0)] public KeybdInput ki;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeybdInput { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, Input[] pInputs, int cbSize);
 
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
