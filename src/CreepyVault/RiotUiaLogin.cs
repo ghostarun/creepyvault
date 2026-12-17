@@ -51,6 +51,14 @@ internal static class RiotUiaLogin
                 if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
                     return new SwitchResult(false, $"Aborted: {activeGame} started.");
 
+                IntPtr freshHwnd = FindRiotClientWindow();
+                if (freshHwnd != IntPtr.Zero) riotHwnd = freshHwnd;
+                if (riotHwnd == IntPtr.Zero)
+                {
+                    await Task.Delay(250, ct);
+                    continue;
+                }
+
                 if (TryLocateSignInFields(riotHwnd, out _, out _, out _, out _))
                 {
                     foundSignIn = true;
@@ -63,7 +71,7 @@ internal static class RiotUiaLogin
                     reportStatus("Riot Client is signed in — signing out via UIA...");
                     if (TryAutoSignOutViaUia(riotHwnd))
                     {
-                        formDeadline = DateTime.UtcNow.AddSeconds(10);
+                        formDeadline = DateTime.UtcNow.AddSeconds(12);
                     }
                 }
 
@@ -287,60 +295,68 @@ internal static class RiotUiaLogin
         passwordPattern = null!;
         errorReason = string.Empty;
 
-        AutomationElement root = AutomationElement.FromHandle(hwnd);
-        var editCond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit);
-        AutomationElementCollection edits = root.FindAll(TreeScope.Descendants, editCond);
-
-        AutomationElement? userEl = null;
-        AutomationElement? passEl = null;
-
-        foreach (AutomationElement el in edits)
+        try
         {
-            var cur = el.Current;
-            if (!cur.IsEnabled || cur.IsOffscreen) continue;
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            var editCond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit);
+            AutomationElementCollection edits = root.FindAll(TreeScope.Descendants, editCond);
 
-            if (string.Equals(cur.AutomationId, "username", StringComparison.OrdinalIgnoreCase) && !cur.IsPassword)
+            AutomationElement? userEl = null;
+            AutomationElement? passEl = null;
+
+            foreach (AutomationElement el in edits)
             {
-                if (userEl is not null)
+                var cur = el.Current;
+                if (!cur.IsEnabled || cur.IsOffscreen) continue;
+
+                if (string.Equals(cur.AutomationId, "username", StringComparison.OrdinalIgnoreCase) && !cur.IsPassword)
                 {
-                    errorReason = "Multiple username fields detected — refusing to fill.";
-                    return false;
+                    if (userEl is not null)
+                    {
+                        errorReason = "Multiple username fields detected — refusing to fill.";
+                        return false;
+                    }
+                    userEl = el;
                 }
-                userEl = el;
+                else if (string.Equals(cur.AutomationId, "password", StringComparison.OrdinalIgnoreCase) && cur.IsPassword)
+                {
+                    if (passEl is not null)
+                    {
+                        errorReason = "Multiple password fields detected — refusing to fill.";
+                        return false;
+                    }
+                    passEl = el;
+                }
             }
-            else if (string.Equals(cur.AutomationId, "password", StringComparison.OrdinalIgnoreCase) && cur.IsPassword)
+
+            if (userEl is null || passEl is null)
             {
-                if (passEl is not null)
-                {
-                    errorReason = "Multiple password fields detected — refusing to fill.";
-                    return false;
-                }
-                passEl = el;
+                errorReason = "Riot Sign In screen not detected (if already signed in, click Sign Out first).";
+                return false;
             }
-        }
 
-        if (userEl is null || passEl is null)
+            if (!userEl.TryGetCurrentPattern(ValuePattern.Pattern, out object? uObj) || uObj is not ValuePattern uPat || uPat.Current.IsReadOnly)
+            {
+                errorReason = "Riot username field is not writable via UIA.";
+                return false;
+            }
+
+            if (!passEl.TryGetCurrentPattern(ValuePattern.Pattern, out object? pObj) || pObj is not ValuePattern pPat || pPat.Current.IsReadOnly)
+            {
+                errorReason = "Riot password field is not writable via UIA.";
+                return false;
+            }
+
+            usernamePattern = uPat;
+            passwordElement = passEl;
+            passwordPattern = pPat;
+            return true;
+        }
+        catch
         {
-            errorReason = "Riot Sign In screen not detected (if already signed in, click Sign Out first).";
+            errorReason = "Riot Client window is transitioning.";
             return false;
         }
-
-        if (!userEl.TryGetCurrentPattern(ValuePattern.Pattern, out object? uObj) || uObj is not ValuePattern uPat || uPat.Current.IsReadOnly)
-        {
-            errorReason = "Riot username field is not writable via UIA.";
-            return false;
-        }
-
-        if (!passEl.TryGetCurrentPattern(ValuePattern.Pattern, out object? pObj) || pObj is not ValuePattern pPat || pPat.Current.IsReadOnly)
-        {
-            errorReason = "Riot password field is not writable via UIA.";
-            return false;
-        }
-
-        usernamePattern = uPat;
-        passwordElement = passEl;
-        passwordPattern = pPat;
-        return true;
     }
 
     private static bool IsRiotClientWindow(IntPtr hwnd)

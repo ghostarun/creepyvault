@@ -735,7 +735,13 @@ internal sealed class MainForm : Form
         {
             CryptographicOperations.ZeroMemory(pwSnapshot);
             _clipboard.ClearIfOwned();
-            SetStatus("Battle.net auto-login cancelled.", isWarning: true);
+            SetStatus("Launcher auto-login cancelled.", isWarning: true);
+        }
+        catch (Exception ex)
+        {
+            CryptographicOperations.ZeroMemory(pwSnapshot);
+            _clipboard.ClearIfOwned();
+            SetStatus($"Switch error: {ex.Message}", isWarning: true);
         }
         finally
         {
