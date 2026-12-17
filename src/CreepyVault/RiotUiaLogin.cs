@@ -8,6 +8,68 @@ namespace CreepyVault;
 
 internal static class RiotUiaLogin
 {
+    public static async Task<SwitchResult> WaitFocusAndFillAsync(
+        string accountLabel,
+        string username,
+        byte[] passwordUtf8Owned,
+        Func<IntPtr, bool> bringToFrontOnUiThread,
+        Action<string> reportStatus,
+        CancellationToken ct)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(username) || passwordUtf8Owned.Length == 0)
+                return new SwitchResult(false, "Account needs both username and password saved for Riot UIA fill.");
+
+            reportStatus("Waiting for Riot Client window...");
+            IntPtr riotHwnd = IntPtr.Zero;
+            var deadline = DateTime.UtcNow.AddSeconds(16);
+            while (DateTime.UtcNow < deadline)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
+                    return new SwitchResult(false, $"Aborted: {activeGame} started.");
+
+                riotHwnd = FindRiotClientWindow();
+                if (riotHwnd != IntPtr.Zero) break;
+                await Task.Delay(200, ct);
+            }
+
+            if (riotHwnd == IntPtr.Zero)
+                return new SwitchResult(false, "Timed out waiting for Riot Client window.");
+
+            bringToFrontOnUiThread(riotHwnd);
+
+            // Wait up to 8s for Sign In fields to appear (if already signed in on Home, stop cleanly)
+            var formDeadline = DateTime.UtcNow.AddSeconds(8);
+            bool foundSignIn = false;
+            while (DateTime.UtcNow < formDeadline)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
+                    return new SwitchResult(false, $"Aborted: {activeGame} started.");
+
+                if (TryLocateSignInFields(riotHwnd, out _, out _, out _))
+                {
+                    foundSignIn = true;
+                    break;
+                }
+                await Task.Delay(250, ct);
+            }
+
+            if (!foundSignIn)
+                return new SwitchResult(true, "Riot Client focused · If already signed in, click Sign Out, then press Ctrl+Alt+R.");
+
+            bringToFrontOnUiThread(riotHwnd);
+            reportStatus($"Filling Riot Sign In for {accountLabel} via UIA...");
+            return FillTargetRiotWindow(riotHwnd, accountLabel, username, passwordUtf8Owned);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(passwordUtf8Owned);
+        }
+    }
+
     public static SwitchResult FillForegroundRiotSignIn(
         string accountLabel,
         string username,
@@ -25,8 +87,30 @@ internal static class RiotUiaLogin
             if (fg == IntPtr.Zero || !IsRiotClientWindow(fg))
                 return new SwitchResult(false, "Focus the Riot Client Sign In window first, then press Ctrl+Alt+R.");
 
-            if (!TryLocateSignInFields(fg, out var userVal, out var passVal, out string reason))
+            return FillTargetRiotWindow(fg, accountLabel, username, passwordUtf8Owned);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(passwordUtf8Owned);
+        }
+    }
+
+    private static SwitchResult FillTargetRiotWindow(
+        IntPtr hwnd,
+        string accountLabel,
+        string username,
+        byte[] passwordUtf8)
+    {
+        try
+        {
+            if (LauncherGuard.FindActiveGameProcess() is { } activeGame)
+                return new SwitchResult(false, $"Blocked: {activeGame} is running.");
+
+            if (!TryLocateSignInFields(hwnd, out var userVal, out _, out string reason))
                 return new SwitchResult(false, reason);
+
+            // Snapshot disabled buttons before fill so we can uniquely identify the Sign In arrow button once React enables it
+            var disabledBefore = FindDisabledInvokeButtons(hwnd);
 
             // Step 1: Write username directly via UIA ValuePattern (zero clipboard, zero SendInput)
             userVal.SetValue(username);
@@ -35,16 +119,21 @@ internal static class RiotUiaLogin
             if (LauncherGuard.FindActiveGameProcess() is { } activeGame2)
                 return new SwitchResult(false, $"Aborted before password: {activeGame2} started.");
 
-            if (GetForegroundWindow() != fg || !IsRiotClientWindow(fg))
+            if (GetForegroundWindow() != hwnd || !IsRiotClientWindow(hwnd))
                 return new SwitchResult(false, "Focus left Riot Client — password not entered.");
 
-            if (!TryLocateSignInFields(fg, out _, out var passVal2, out string reason2))
+            if (!TryLocateSignInFields(hwnd, out _, out var passVal2, out string reason2))
                 return new SwitchResult(false, $"Form changed before password: {reason2}");
 
-            string pw = Encoding.UTF8.GetString(passwordUtf8Owned);
+            string pw = Encoding.UTF8.GetString(passwordUtf8);
             passVal2.SetValue(pw);
 
-            return new SwitchResult(true, $"Filled Riot Sign In for {accountLabel} via UIA (zero clipboard) — click Sign In.");
+            // Step 3: Wait briefly for React to enable the Sign In arrow button and invoke it via UIA InvokePattern
+            Thread.Sleep(180);
+            if (GetForegroundWindow() == hwnd && IsRiotClientWindow(hwnd) && TryInvokeNewlyEnabledSubmit(disabledBefore))
+                return new SwitchResult(true, $"Submitted Riot Sign In for {accountLabel} via UIA (zero clipboard).");
+
+            return new SwitchResult(true, $"Filled Riot Sign In for {accountLabel} via UIA (zero clipboard) — press Enter.");
         }
         catch (ElementNotAvailableException)
         {
@@ -54,10 +143,59 @@ internal static class RiotUiaLogin
         {
             return new SwitchResult(false, $"Riot UIA fill failed: {ex.Message}");
         }
-        finally
+    }
+
+    private static List<AutomationElement> FindDisabledInvokeButtons(IntPtr hwnd)
+    {
+        var list = new List<AutomationElement>();
+        try
         {
-            CryptographicOperations.ZeroMemory(passwordUtf8Owned);
+            var root = AutomationElement.FromHandle(hwnd);
+            var btnCond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
+            foreach (AutomationElement btn in root.FindAll(TreeScope.Descendants, btnCond))
+            {
+                var cur = btn.Current;
+                if (!cur.IsEnabled && !cur.IsOffscreen && string.IsNullOrEmpty(cur.Name))
+                    list.Add(btn);
+            }
         }
+        catch { /* Best-effort submit button discovery */ }
+        return list;
+    }
+
+    private static bool TryInvokeNewlyEnabledSubmit(List<AutomationElement> candidates)
+    {
+        foreach (var btn in candidates)
+        {
+            try
+            {
+                if (btn.Current.IsEnabled &&
+                    btn.TryGetCurrentPattern(InvokePattern.Pattern, out object? obj) &&
+                    obj is InvokePattern inv)
+                {
+                    inv.Invoke();
+                    return true;
+                }
+            }
+            catch { /* Ignore stale element */ }
+        }
+        return false;
+    }
+
+    private static IntPtr FindRiotClientWindow()
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd)) return true;
+            if (IsRiotClientWindow(hwnd))
+            {
+                found = hwnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
     }
 
     private static bool TryLocateSignInFields(
@@ -146,6 +284,14 @@ internal static class RiotUiaLogin
             return false;
         }
     }
+
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

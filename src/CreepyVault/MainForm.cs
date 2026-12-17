@@ -709,7 +709,12 @@ internal sealed class MainForm : Form
             !string.IsNullOrWhiteSpace(acc.Login) &&
             acc.HasPassword;
 
-        byte[] pwSnapshot = runBnetAutoLogin ? acc.PasswordUtf8.ToArray() : Array.Empty<byte>();
+        bool runRiotUia =
+            acc.Platform == AccountPlatform.Riot &&
+            !string.IsNullOrWhiteSpace(acc.Login) &&
+            acc.HasPassword;
+
+        byte[] pwSnapshot = (runBnetAutoLogin || runRiotUia) ? acc.PasswordUtf8.ToArray() : Array.Empty<byte>();
         string accLabel = acc.Label;
         string accLogin = acc.Login;
         var settings = _session.Settings;
@@ -722,7 +727,7 @@ internal sealed class MainForm : Form
 
         UpdateActionButtons();
         _clearClipBtn.Text = "Cancel";
-        _clearClipBtn.Visible = runBnetAutoLogin;
+        _clearClipBtn.Visible = runBnetAutoLogin || runRiotUia;
         SetStatus($"Switching launcher for {accLabel}...");
         Cursor = Cursors.WaitCursor;
 
@@ -767,9 +772,25 @@ internal sealed class MainForm : Form
 
                 SetStatus(loginRes.Message, isWarning: !loginRes.Ok);
             }
-            else if (acc.Platform == AccountPlatform.Riot && !string.IsNullOrWhiteSpace(acc.Login) && acc.HasPassword)
+            else if (runRiotUia)
             {
-                SetStatus($"{result.Message} · On Sign In screen, press Ctrl+Alt+R to fill via UIA (or Copy Login / Copy Pass).");
+                Cursor = Cursors.Default;
+                SwitchResult riotRes = await Task.Run(
+                    () => RiotUiaLogin.WaitFocusAndFillAsync(
+                        accLabel,
+                        accLogin,
+                        pwSnapshot,
+                        hwnd => (bool)Invoke(() => BattleNetAutoLogin.BringWindowToFront(hwnd)),
+                        msg => BeginInvoke(() =>
+                        {
+                            TouchActivity();
+                            _statusText.ForeColor = UiTheme.WarnAmber;
+                            _statusText.Text = msg;
+                        }),
+                        ct),
+                    ct);
+
+                SetStatus(riotRes.Message, isWarning: !riotRes.Ok);
             }
             else if (!string.IsNullOrWhiteSpace(acc.Login))
             {
