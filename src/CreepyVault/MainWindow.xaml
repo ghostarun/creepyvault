@@ -1,0 +1,836 @@
+<Window x:Class="CreepyVault.MainWindow"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CreepyVault"
+        Title="CreepyVault"
+        Icon="CreepyVault.ico"
+        Width="980" Height="640"
+        MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource CanvasBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}"
+        FontSize="13"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseDown="Window_PreviewInput"
+        PreviewMouseWheel="Window_PreviewInput"
+        Activated="Window_Activated"
+        StateChanged="Window_StateChanged"
+        SizeChanged="Window_SizeChanged"
+        Closing="Window_Closing">
+
+    <Window.Resources>
+        <!-- ═══════════ Account card ═══════════ -->
+        <DataTemplate x:Key="AccountCardTemplate">
+            <Grid x:Name="Root" Margin="0,0,14,14">
+                <Grid.RenderTransform>
+                    <TranslateTransform/>
+                </Grid.RenderTransform>
+
+                <!-- Elevation layer (separate so card text keeps ClearType) -->
+                <Border x:Name="Lift" CornerRadius="12" Background="{StaticResource Surface1Brush}" IsHitTestVisible="False">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="26" ShadowDepth="8" Direction="270" Color="#000000" Opacity="0"/>
+                    </Border.Effect>
+                </Border>
+
+                <Border x:Name="Card" CornerRadius="12" BorderThickness="1" BorderBrush="{StaticResource HairlineBrush}"
+                        Padding="16,15,12,12">
+                    <Border.Background>
+                        <SolidColorBrush Color="#11131A"/>
+                    </Border.Background>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Header: avatar · name/handle · platform badge -->
+                        <Grid Margin="0,0,4,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="Avatar" Width="38" Height="38" CornerRadius="10" BorderThickness="1"
+                                    Background="{StaticResource BnetSoftBrush}" BorderBrush="{StaticResource BnetLineBrush}">
+                                <TextBlock x:Name="AvatarText" Text="{Binding Initials}" FontFamily="{StaticResource DisplayFont}"
+                                           FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource BnetBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource DisplayFont}" FontSize="15"
+                                           FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Handle}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding HasHandle, Converter={StaticResource BoolVis}}"/>
+                            </StackPanel>
+                            <Border x:Name="Badge" Grid.Column="2" VerticalAlignment="Top" CornerRadius="5" BorderThickness="1"
+                                    Padding="7,2,7,3" Background="{StaticResource BnetSoftBrush}" BorderBrush="{StaticResource BnetLineBrush}">
+                                <TextBlock x:Name="BadgeText" Text="{Binding PlatformText}" FontSize="9.5" FontWeight="Bold"
+                                           Foreground="{StaticResource BnetBrush}"/>
+                            </Border>
+                        </Grid>
+
+                        <!-- Meta: masked login · notes · password state -->
+                        <WrapPanel Grid.Row="1" Margin="0,12,4,0" VerticalAlignment="Top">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,4" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource T.Icon}" Text="&#xE77B;" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+                                <TextBlock Text="{Binding MaskedLogin}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Border Style="{StaticResource Chip}" Margin="0,0,6,4" Visibility="{Binding HasNotes, Converter={StaticResource BoolVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource T.Icon}" Text="&#xE8EC;" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
+                                    <TextBlock Text="{Binding Notes}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                               Margin="5,0,0,0" MaxWidth="170" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Chip}" Margin="0,0,6,4" Background="{StaticResource AmberSoftBrush}"
+                                    BorderBrush="{StaticResource AmberLineBrush}" Visibility="{Binding NoPassword, Converter={StaticResource BoolVis}}">
+                                <TextBlock Text="No password" FontSize="11" Foreground="{StaticResource AmberBrush}"/>
+                            </Border>
+                        </WrapPanel>
+
+                        <Border Grid.Row="2" Style="{StaticResource Hairline}" Margin="0,10,4,10"/>
+
+                        <!-- Inline actions -->
+                        <Grid Grid.Row="3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource Btn.Primary}" local:Ui.Icon="&#xE8AB;" local:Ui.IconSize="12"
+                                        Content="{Binding SwitchText}" Padding="11,5" MinHeight="30" FontSize="12"
+                                        IsEnabled="{Binding CanAct}" ToolTip="{Binding SwitchHint}" Click="CardSwitch_Click"/>
+                                <Button Style="{StaticResource Btn.Ghost}" Content="Login" Padding="10,5" MinHeight="30" FontSize="12"
+                                        Margin="6,0,0,0" IsEnabled="{Binding CanCopyLogin}" ToolTip="{Binding CopyLoginHint}" Click="CardLogin_Click"/>
+                                <Button Style="{StaticResource Btn.Ghost}" Content="Pass" Padding="10,5" MinHeight="30" FontSize="12"
+                                        Margin="6,0,0,0" IsEnabled="{Binding CanCopyPass}" ToolTip="{Binding CopyPassHint}" Click="CardPass_Click"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE70F;" ToolTip="Edit account"
+                                        IsEnabled="{Binding CanAct}" Click="CardEdit_Click"/>
+                                <Button Style="{StaticResource Btn.IconDanger}" local:Ui.Icon="&#xE74D;" ToolTip="Delete account"
+                                        Margin="2,0,0,0" IsEnabled="{Binding CanAct}" Click="CardDelete_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsBnet}" Value="False">
+                    <Setter TargetName="Avatar" Property="Background" Value="{StaticResource RiotSoftBrush}"/>
+                    <Setter TargetName="Avatar" Property="BorderBrush" Value="{StaticResource RiotLineBrush}"/>
+                    <Setter TargetName="AvatarText" Property="Foreground" Value="{StaticResource RiotBrush}"/>
+                    <Setter TargetName="Badge" Property="Background" Value="{StaticResource RiotSoftBrush}"/>
+                    <Setter TargetName="Badge" Property="BorderBrush" Value="{StaticResource RiotLineBrush}"/>
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource RiotBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSwitching}" Value="True">
+                    <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource AmberLineBrush}"/>
+                </DataTrigger>
+                <Trigger SourceName="Root" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource HairlineStrongBrush}"/>
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                 To="-2" Duration="0:0:0.16">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)"
+                                                 To="0.55" Duration="0:0:0.18"/>
+                                <ColorAnimation Storyboard.TargetName="Card" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                                To="#161923" Duration="0:0:0.16"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                 To="0" Duration="0:0:0.2">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)"
+                                                 To="0" Duration="0:0:0.2"/>
+                                <ColorAnimation Storyboard.TargetName="Card" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                                To="#11131A" Duration="0:0:0.2"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                </Trigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Ambient ember glow behind setup / unlock -->
+        <RadialGradientBrush x:Key="EmberGlow" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+            <GradientStop Color="#1FD14343" Offset="0"/>
+            <GradientStop Color="#0AD14343" Offset="0.45"/>
+            <GradientStop Color="#00D14343" Offset="1"/>
+        </RadialGradientBrush>
+    </Window.Resources>
+
+    <Grid x:Name="AppRoot">
+
+        <!-- ═════════════════════════ SETUP ═════════════════════════ -->
+        <Grid x:Name="SetupView" Visibility="Collapsed">
+            <Ellipse Width="900" Height="560" VerticalAlignment="Top" Margin="0,-300,0,0" Fill="{StaticResource EmberGlow}" IsHitTestVisible="False"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid Margin="24,36" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Style="{StaticResource ShadowLayer}" CornerRadius="18"/>
+                    <Border x:Name="SetupCard" Style="{StaticResource HeroCard}" Width="476" Padding="36,32,36,28">
+                        <StackPanel>
+                            <Image Source="{StaticResource Emblem}" Width="56" Height="56" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Create your vault" Style="{StaticResource T.Display}" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                            <TextBlock Style="{StaticResource T.Caption}" TextAlignment="Center" Margin="0,6,0,0"
+                                       Text="Your CreepyWatch alts, encrypted on this PC. Nothing ever leaves it."/>
+
+                            <TextBlock Text="UNLOCK METHOD" Style="{StaticResource T.Overline}" Margin="1,26,0,8"/>
+                            <Border Style="{StaticResource SegmentHost}">
+                                <UniformGrid Columns="4">
+                                    <RadioButton x:Name="SetupBoth" Style="{StaticResource Segment}" GroupName="setupMode" Content="Pass + DPAPI" IsChecked="True" Checked="SetupMode_Changed"/>
+                                    <RadioButton x:Name="SetupPin" Style="{StaticResource Segment}" GroupName="setupMode" Content="PIN + DPAPI" Checked="SetupMode_Changed"/>
+                                    <RadioButton x:Name="SetupPass" Style="{StaticResource Segment}" GroupName="setupMode" Content="Passphrase" Checked="SetupMode_Changed"/>
+                                    <RadioButton x:Name="SetupDpapi" Style="{StaticResource Segment}" GroupName="setupMode" Content="Windows" Checked="SetupMode_Changed"/>
+                                </UniformGrid>
+                            </Border>
+                            <TextBlock x:Name="SetupModeHint" Style="{StaticResource T.Caption}" Margin="2,10,0,0" MinHeight="36"/>
+
+                            <StackPanel x:Name="SetupSecretPanel" Margin="0,14,0,0">
+                                <TextBlock x:Name="SetupSecretLabel" Style="{StaticResource T.Label}" Text="Master passphrase"/>
+                                <PasswordBox x:Name="SetupSecretBox" Style="{StaticResource SecretBox}" local:Ui.Placeholder="At least 8 characters"
+                                             PasswordChanged="SetupSecret_PasswordChanged"/>
+                                <StackPanel x:Name="SetupPinDots" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="Collapsed"/>
+                                <TextBlock x:Name="SetupConfirmLabel" Style="{StaticResource T.Label}" Text="Confirm" Margin="1,14,0,7"/>
+                                <PasswordBox x:Name="SetupConfirmBox" Style="{StaticResource SecretBox}" local:Ui.Placeholder="Repeat it"/>
+                            </StackPanel>
+
+                            <Border x:Name="SetupDpapiNote" Visibility="Collapsed" Margin="0,14,0,0" CornerRadius="10" Padding="14,12"
+                                    Background="{StaticResource SafeSoftBrush}" BorderBrush="{StaticResource SafeLineBrush}" BorderThickness="1">
+                                <DockPanel>
+                                    <TextBlock Style="{StaticResource T.Icon}" Text="&#xEA18;" FontSize="16" Foreground="{StaticResource SafeBrush}"
+                                               VerticalAlignment="Top" Margin="0,1,12,0"/>
+                                    <TextBlock Style="{StaticResource T.Caption}" Foreground="{StaticResource TextSecondaryBrush}"
+                                               Text="No password to remember. The vault is sealed to your Windows sign-in with DPAPI and opens automatically for you, and only you, on this PC."/>
+                                </DockPanel>
+                            </Border>
+
+                            <TextBlock x:Name="SetupErrorText" Style="{StaticResource T.Error}" Margin="2,12,0,0"/>
+                            <Button x:Name="CreateVaultBtn" Style="{StaticResource Btn.Primary}" Content="Create encrypted vault"
+                                    local:Ui.Icon="&#xE72E;" Height="42" FontSize="13" Margin="0,14,0,0" Click="CreateVault_Click"/>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+                                <TextBlock Style="{StaticResource T.Icon}" Text="&#xEA18;" FontSize="11" Foreground="{StaticResource TextFaintBrush}"/>
+                                <TextBlock Text="AES-256-GCM  ·  PBKDF2 600k  ·  zero network" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ═════════════════════════ UNLOCK ═════════════════════════ -->
+        <Grid x:Name="UnlockView" Visibility="Collapsed">
+            <Ellipse Width="900" Height="560" VerticalAlignment="Top" Margin="0,-300,0,0" Fill="{StaticResource EmberGlow}" IsHitTestVisible="False"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid Margin="24,36" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Style="{StaticResource ShadowLayer}" CornerRadius="18"/>
+                    <Border x:Name="UnlockCard" Style="{StaticResource HeroCard}" Width="408" Padding="36,34,36,28">
+                        <Border.RenderTransform>
+                            <TranslateTransform/>
+                        </Border.RenderTransform>
+                        <StackPanel>
+                            <Image Source="{StaticResource Emblem}" Width="64" Height="64" HorizontalAlignment="Center"/>
+                            <TextBlock Text="CreepyVault" Style="{StaticResource T.Display}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                            <TextBlock x:Name="UnlockSubtitle" Text="Vault locked" Style="{StaticResource T.Caption}" TextAlignment="Center" Margin="0,4,0,0"/>
+
+                            <Border Style="{StaticResource Chip}" HorizontalAlignment="Center" Margin="0,14,0,0" CornerRadius="11" Padding="10,3,10,4">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource T.Icon}" Text="&#xE72E;" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="UnlockModeText" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="7,0,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock x:Name="UnlockPromptLabel" Style="{StaticResource T.Label}" Margin="1,24,0,7"/>
+                            <PasswordBox x:Name="UnlockSecretBox" Style="{StaticResource SecretBox}" local:Ui.Placeholder="Master passphrase"
+                                         PasswordChanged="UnlockSecret_PasswordChanged"/>
+                            <StackPanel x:Name="UnlockPinDots" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="Collapsed"/>
+
+                            <TextBlock x:Name="UnlockInfoText" Style="{StaticResource T.Caption}" TextAlignment="Center" Margin="0,12,0,0"
+                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBlock x:Name="UnlockErrorText" Style="{StaticResource T.Error}" TextAlignment="Center" Margin="0,4,0,0"/>
+
+                            <Button x:Name="UnlockBtn" Style="{StaticResource Btn.Primary}" Content="Unlock vault" local:Ui.Icon="&#xE785;"
+                                    Height="42" FontSize="13" Margin="0,12,0,0" Click="UnlockVault_Click"/>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+                                <TextBlock Text="Encrypted locally  ·  zero network  ·  auto-locks when idle" FontSize="11" Foreground="{StaticResource TextFaintBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ═════════════════════════ VAULT WORKSPACE ═════════════════════════ -->
+        <Grid x:Name="VaultView" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="236"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sidebar -->
+            <Border Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
+                <DockPanel Margin="16,18,14,14">
+                    <!-- Brand -->
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                        <Image Source="{StaticResource Emblem}" Width="32" Height="32"/>
+                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="CreepyVault" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="CreepyWatch · local vault" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Live preflight status -->
+                    <Border x:Name="PreflightPill" DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="0,18,0,0" CornerRadius="12"
+                            Padding="10,4,12,5" BorderThickness="1" Background="{StaticResource SafeSoftBrush}" BorderBrush="{StaticResource SafeLineBrush}"
+                            ToolTip="Live game guard: Safe Switch is blocked while Overwatch, VALORANT or League is running.">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="PreflightDot" Width="7" Height="7" Fill="{StaticResource SafeBrush}" VerticalAlignment="Center">
+                                <Ellipse.Effect>
+                                    <DropShadowEffect x:Name="PreflightGlow" BlurRadius="8" ShadowDepth="0" Color="#34D399" Opacity="0.9"/>
+                                </Ellipse.Effect>
+                            </Ellipse>
+                            <TextBlock x:Name="PreflightText" Text="Safe · Offline" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{StaticResource SafeBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       MaxWidth="160" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock DockPanel.Dock="Top" Text="LIBRARY" Style="{StaticResource T.Overline}" Margin="2,24,0,8"/>
+
+                    <!-- Bottom actions -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Button Style="{StaticResource Btn.Primary}" local:Ui.Icon="&#xE710;" Content="Add account" Height="38"
+                                Click="AddAccount_Click" ToolTip="Add account (Ctrl+N)"/>
+                        <Border Style="{StaticResource Hairline}" Margin="0,14,0,8"/>
+                        <Button Style="{StaticResource Btn.Subtle}" local:Ui.Icon="&#xE713;" Click="Settings_Click">
+                            <TextBlock Text="Settings"/>
+                        </Button>
+                        <Button Style="{StaticResource Btn.Subtle}" local:Ui.Icon="&#xE72E;" Click="Lock_Click" Margin="0,2,0,0">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Style="{StaticResource Kbd}">
+                                    <TextBlock Text="Ctrl L"/>
+                                </Border>
+                                <TextBlock Text="Lock vault"/>
+                            </DockPanel>
+                        </Button>
+                        <TextBlock x:Name="SidebarModeText" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="11,10,0,0"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <!-- Navigation -->
+                    <StackPanel Margin="0,0,0,12">
+                        <RadioButton x:Name="NavAll" Style="{StaticResource NavItem}" GroupName="nav" IsChecked="True" Checked="Nav_Checked">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource T.Icon}" Text="&#xE71D;" FontSize="13"/>
+                                <TextBlock Grid.Column="1" Text="All accounts" VerticalAlignment="Center"/>
+                                <Border Grid.Column="2" Style="{StaticResource CountPill}">
+                                    <TextBlock x:Name="CountAll" Text="0"/>
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton x:Name="NavBnet" Style="{StaticResource NavItem}" GroupName="nav" Checked="Nav_Checked">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="9" Height="9" CornerRadius="2.5" Background="{StaticResource BnetBrush}" HorizontalAlignment="Left" Margin="2,0,0,0"/>
+                                <TextBlock Grid.Column="1" Text="Battle.net" VerticalAlignment="Center"/>
+                                <Border Grid.Column="2" Style="{StaticResource CountPill}">
+                                    <TextBlock x:Name="CountBnet" Text="0"/>
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton x:Name="NavRiot" Style="{StaticResource NavItem}" GroupName="nav" Checked="Nav_Checked">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="9" Height="9" CornerRadius="2.5" Background="{StaticResource RiotBrush}" HorizontalAlignment="Left" Margin="2,0,0,0"/>
+                                <TextBlock Grid.Column="1" Text="Riot Client" VerticalAlignment="Center"/>
+                                <Border Grid.Column="2" Style="{StaticResource CountPill}">
+                                    <TextBlock x:Name="CountRiot" Text="0"/>
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Main stage -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Stage header -->
+                <Grid Margin="28,20,28,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="StageTitle" Text="All accounts" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="StageSubtitle" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <Border x:Name="SearchShell" Grid.Column="1" Width="296" Height="38" CornerRadius="10" BorderThickness="1"
+                            VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource Surface1Brush}"/>
+                                <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="BorderBrush" Value="{StaticResource HairlineStrongBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter Property="BorderBrush" Value="{StaticResource FocusBorderBrush}"/>
+                                        <Setter Property="Background" Value="{StaticResource InsetBrush}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid Margin="12,0,7,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource T.Icon}" Text="&#xE721;" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}"/>
+                            <Grid Grid.Column="1" Margin="10,0,8,0">
+                                <TextBlock x:Name="SearchPlaceholder" Text="Search accounts, tags, notes" Foreground="{StaticResource TextFaintBrush}"
+                                           VerticalAlignment="Center" IsHitTestVisible="False" Margin="2,0,0,1"/>
+                                <TextBox x:Name="SearchBox" Style="{StaticResource BareTextBox}" TextChanged="SearchBox_TextChanged"/>
+                            </Grid>
+                            <Border Grid.Column="2" Style="{StaticResource Kbd}">
+                                <TextBlock Text="Ctrl F"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Card grid -->
+                <ScrollViewer x:Name="CardsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Padding="28,4,14,14" SizeChanged="CardsScroll_SizeChanged" Focusable="False">
+                    <ItemsControl x:Name="CardsList" ItemTemplate="{StaticResource AccountCardTemplate}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" VerticalAlignment="Top" Loaded="CardsGrid_Loaded"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Empty state -->
+                <StackPanel x:Name="EmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Margin="0,0,0,40" MaxWidth="340" Visibility="Collapsed">
+                    <Border Style="{StaticResource IconTile}" Width="52" Height="52" CornerRadius="14" HorizontalAlignment="Center">
+                        <TextBlock x:Name="EmptyIcon" Style="{StaticResource T.Icon}" Text="&#xE7FC;" FontSize="20" HorizontalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="EmptyTitle" Style="{StaticResource T.Title}" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                    <TextBlock x:Name="EmptyBody" Style="{StaticResource T.Caption}" TextAlignment="Center" Margin="0,6,0,0"/>
+                    <Button x:Name="EmptyAddBtn" Style="{StaticResource Btn.Primary}" local:Ui.Icon="&#xE710;" Content="Add account"
+                            HorizontalAlignment="Center" Margin="0,18,0,0" Click="AddAccount_Click"/>
+                </StackPanel>
+
+                <!-- Status bar + live clipboard wipe -->
+                <Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Height="44">
+                    <Grid>
+                        <Border x:Name="ClipBar" Height="2" VerticalAlignment="Top" Margin="0,-1,0,0" Background="{StaticResource AmberBrush}"
+                                RenderTransformOrigin="0,0.5" Visibility="Collapsed">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="ClipBarScale" ScaleX="1"/>
+                            </Border.RenderTransform>
+                        </Border>
+                        <DockPanel Margin="28,0,14,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel x:Name="ShortcutHint" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource Kbd}"><TextBlock Text="Ctrl N"/></Border>
+                                    <TextBlock Text="add" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="6,0,12,0" VerticalAlignment="Center"/>
+                                    <Border Style="{StaticResource Kbd}"><TextBlock Text="Esc"/></Border>
+                                    <TextBlock Text="cancel / wipe" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="6,0,2,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button x:Name="StatusActionBtn" Style="{StaticResource Btn}" Content="Clear now" Padding="11,3" MinHeight="28"
+                                        FontSize="12" Visibility="Collapsed" Click="StatusActionBtn_Click"/>
+                            </StackPanel>
+                            <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="{StaticResource TextFaintBrush}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="StatusText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="10,0,12,0"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ═════════════════════════ INLINE MODAL LAYER ═════════════════════════ -->
+        <Grid x:Name="ModalLayer" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle"
+              KeyboardNavigation.ControlTabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained">
+            <Border x:Name="ModalScrim" Background="#C2050609"/>
+
+            <!-- Add / edit account -->
+            <Grid x:Name="EditorCard" Width="492" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                <Border Style="{StaticResource ShadowLayer}" CornerRadius="14"/>
+                <Border Style="{StaticResource ModalCard}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="24,20,16,4">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE711;" VerticalAlignment="Top"
+                                    ToolTip="Close (Esc)" Click="ModalCancel_Click"/>
+                            <StackPanel>
+                                <TextBlock x:Name="EditorTitle" Style="{StaticResource T.Title}" Text="Add account"/>
+                                <TextBlock x:Name="EditorSubtitle" Style="{StaticResource T.Caption}" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,0,16">
+                        <StackPanel Margin="24,14,24,0">
+                            <TextBlock Style="{StaticResource T.Label}" Text="Platform"/>
+                            <Border Style="{StaticResource SegmentHost}">
+                                <UniformGrid Columns="2">
+                                    <RadioButton x:Name="EditorBnet" Style="{StaticResource Segment}" GroupName="editorPlatform" IsChecked="True" Checked="EditorPlatform_Changed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="8" Height="8" CornerRadius="2" Background="{StaticResource BnetBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Battle.net" Margin="8,0,0,0"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="EditorRiot" Style="{StaticResource Segment}" GroupName="editorPlatform" Checked="EditorPlatform_Changed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="8" Height="8" CornerRadius="2" Background="{StaticResource RiotBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Riot Client" Margin="8,0,0,0"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                </UniformGrid>
+                            </Border>
+
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource T.Label}" Text="Label"/>
+                                    <TextBox x:Name="EditorLabel" Style="{StaticResource Field}" local:Ui.Placeholder="Main, Tank alt, Valo smurf" MaxLength="64"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Style="{StaticResource T.Label}">
+                                        <Run x:Name="EditorHandleLabel" Text="BattleTag"/><Run Text="  optional" Foreground="{StaticResource TextFaintBrush}" FontWeight="Normal"/>
+                                    </TextBlock>
+                                    <TextBox x:Name="EditorHandle" Style="{StaticResource Field.Mono}" MaxLength="64"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock x:Name="EditorLoginLabel" Style="{StaticResource T.Label}" Text="Login email" Margin="1,14,0,7"/>
+                            <TextBox x:Name="EditorLogin" Style="{StaticResource Field}" MaxLength="256"/>
+
+                            <DockPanel Margin="1,14,0,7">
+                                <TextBlock x:Name="EditorPasswordHint" DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource TextFaintBrush}" VerticalAlignment="Bottom"/>
+                                <TextBlock Style="{StaticResource T.Label}" Text="Password" Margin="0"/>
+                            </DockPanel>
+                            <Grid>
+                                <PasswordBox x:Name="EditorPasswordBox" Style="{StaticResource SecretBox}" Padding="12,0,42,0" MaxLength="256"/>
+                                <TextBox x:Name="EditorPasswordPlain" Style="{StaticResource Field.Mono}" Padding="12,0,42,0" MaxLength="256" Visibility="Collapsed"/>
+                                <Button x:Name="EditorRevealBtn" Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE890;" HorizontalAlignment="Right"
+                                        Margin="0,0,4,0" Width="30" Height="30" ToolTip="Show password" Click="EditorReveal_Click"/>
+                            </Grid>
+
+                            <TextBlock Style="{StaticResource T.Label}" Margin="1,14,0,7">
+                                <Run Text="Notes / rank"/><Run Text="  optional" Foreground="{StaticResource TextFaintBrush}" FontWeight="Normal"/>
+                            </TextBlock>
+                            <TextBox x:Name="EditorNotes" Style="{StaticResource Field}" local:Ui.Placeholder="Diamond tank · SoloQ" MaxLength="120"/>
+
+                            <TextBlock x:Name="EditorError" Style="{StaticResource T.Error}" Margin="1,12,0,0"/>
+                        </StackPanel>
+                        </ScrollViewer>
+                        <Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="24,14">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Style="{StaticResource Btn.Ghost}" Content="Cancel" Click="ModalCancel_Click" MinWidth="84"/>
+                                <Button x:Name="EditorSaveBtn" Style="{StaticResource Btn.Primary}" Content="Add account" Margin="8,0,0,0"
+                                        MinWidth="112" Click="EditorSave_Click"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Settings -->
+            <Grid x:Name="SettingsCard" Width="588" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                <Border Style="{StaticResource ShadowLayer}" CornerRadius="14"/>
+                <Border Style="{StaticResource ModalCard}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <DockPanel Margin="24,20,16,14">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE711;" VerticalAlignment="Top"
+                                        ToolTip="Close (Esc)" Click="ModalCancel_Click"/>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource T.Title}" Text="Settings"/>
+                                    <TextBlock Style="{StaticResource T.Caption}" Margin="0,3,0,0" Text="Security, launchers and backups. Everything stays on this PC."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource Hairline}"/>
+                        </StackPanel>
+
+                        <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,4,22,20">
+                            <StackPanel>
+                                <!-- SECURITY -->
+                                <TextBlock Text="SECURITY" Style="{StaticResource T.Overline}" Margin="1,18,0,12"/>
+                                <TextBlock Style="{StaticResource T.Label}" Text="Unlock method"/>
+                                <Border Style="{StaticResource SegmentHost}">
+                                    <UniformGrid Columns="4">
+                                        <RadioButton x:Name="SetModeBoth" Style="{StaticResource Segment}" GroupName="setMode" Content="Pass + DPAPI" Checked="SettingsMode_Changed"/>
+                                        <RadioButton x:Name="SetModePin" Style="{StaticResource Segment}" GroupName="setMode" Content="PIN + DPAPI" Checked="SettingsMode_Changed"/>
+                                        <RadioButton x:Name="SetModePass" Style="{StaticResource Segment}" GroupName="setMode" Content="Passphrase" Checked="SettingsMode_Changed"/>
+                                        <RadioButton x:Name="SetModeDpapi" Style="{StaticResource Segment}" GroupName="setMode" Content="Windows" Checked="SettingsMode_Changed"/>
+                                    </UniformGrid>
+                                </Border>
+                                <TextBlock x:Name="SettingsModeHint" Style="{StaticResource T.Caption}" Margin="2,9,0,0"/>
+
+                                <StackPanel x:Name="SettingsSecretPanel" Margin="0,14,0,0">
+                                    <TextBlock x:Name="SettingsSecretLabel" Style="{StaticResource T.Label}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <PasswordBox x:Name="SettingsNewPass" Style="{StaticResource SecretBox}" local:Ui.Placeholder="New passphrase"
+                                                     PasswordChanged="SettingsNewPass_PasswordChanged"/>
+                                        <PasswordBox x:Name="SettingsConfirmPass" Grid.Column="2" Style="{StaticResource SecretBox}" local:Ui.Placeholder="Confirm"/>
+                                    </Grid>
+                                    <StackPanel x:Name="SettingsPinDots" Orientation="Horizontal" Margin="2,10,0,0" Visibility="Collapsed"/>
+                                </StackPanel>
+
+                                <Border Style="{StaticResource Hairline}" Margin="0,18,0,0"/>
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Auto-lock when idle" FontSize="13"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="Locks the vault and closes any open dialog."/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="{StaticResource InsetBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                                            BorderThickness="1" CornerRadius="9" Padding="2" Width="132">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE738;" local:Ui.IconSize="11" Width="28" Height="28"
+                                                    Click="AutoLockMinus_Click" ToolTip="Shorter"/>
+                                            <TextBlock x:Name="AutoLockValue" Grid.Column="1" FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="2" Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE710;" local:Ui.IconSize="11" Width="28" Height="28"
+                                                    Click="AutoLockPlus_Click" ToolTip="Longer"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Clipboard auto-wipe" FontSize="13"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="Copied logins and passwords are hidden from Win+V history."/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="{StaticResource InsetBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                                            BorderThickness="1" CornerRadius="9" Padding="2" Width="132">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE738;" local:Ui.IconSize="11" Width="28" Height="28"
+                                                    Click="ClipMinus_Click" ToolTip="Shorter"/>
+                                            <TextBlock x:Name="ClipValue" Grid.Column="1" FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="2" Style="{StaticResource Btn.Icon}" local:Ui.Icon="&#xE710;" local:Ui.IconSize="11" Width="28" Height="28"
+                                                    Click="ClipPlus_Click" ToolTip="Longer"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <CheckBox x:Name="SetLockMin" Style="{StaticResource Switch}" Margin="0,14,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Lock when minimized" FontSize="13"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="Minimizing the window locks the vault instantly."/>
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <!-- LAUNCHERS -->
+                                <TextBlock Text="LAUNCHERS" Style="{StaticResource T.Overline}" Margin="1,28,0,12"/>
+                                <CheckBox x:Name="SetPrefill" Style="{StaticResource Switch}">
+                                    <StackPanel>
+                                        <TextBlock Text="Reset Battle.net session on Safe Switch" FontSize="13"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="Clears the shared login cache and pre-fills the account email."/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="SetAutoSubmit" Style="{StaticResource Switch}" Margin="0,14,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Auto-submit Battle.net login" FontSize="13"/>
+                                        <TextBlock Style="{StaticResource T.Caption}" Text="Opt-in. Drives Continue → Password → Enter for you. Esc cancels."/>
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <TextBlock Style="{StaticResource T.Label}" Text="Battle.net launcher" Margin="1,18,0,7"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="SetBnetPath" Style="{StaticResource Field.Mono}" FontSize="12"/>
+                                    <Button Grid.Column="1" Style="{StaticResource Btn.Ghost}" local:Ui.Icon="&#xE838;" Content="Browse" Margin="8,0,0,0"
+                                            Height="38" Click="BrowseBnet_Click"/>
+                                </Grid>
+                                <TextBlock Style="{StaticResource T.Label}" Text="Riot Client" Margin="1,14,0,7"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="SetRiotPath" Style="{StaticResource Field.Mono}" FontSize="12"/>
+                                    <Button Grid.Column="1" Style="{StaticResource Btn.Ghost}" local:Ui.Icon="&#xE838;" Content="Browse" Margin="8,0,0,0"
+                                            Height="38" Click="BrowseRiot_Click"/>
+                                </Grid>
+                                <TextBlock Style="{StaticResource T.Caption}" Text="Leave blank to auto-detect the installed launcher." Margin="2,8,0,0"/>
+
+                                <!-- BACKUP -->
+                                <TextBlock Text="BACKUP" Style="{StaticResource T.Overline}" Margin="1,28,0,12"/>
+                                <Border Background="{StaticResource InsetBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1"
+                                        CornerRadius="11" Padding="16,14">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                                            <TextBlock Text="Portable encrypted backup" FontSize="13"/>
+                                            <TextBlock Style="{StaticResource T.Caption}" Text=".cvbak · AES-256-GCM · passphrase-protected, works on any PC."/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource Btn}" local:Ui.Icon="&#xEDE1;" Content="Export" Click="ExportBackup_Click"/>
+                                            <Button Style="{StaticResource Btn}" local:Ui.Icon="&#xE8B5;" Content="Import" Margin="8,0,0,0" Click="ImportBackup_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="SettingsBackupStatus" Visibility="Collapsed" Margin="0,10,0,0" CornerRadius="9" Padding="12,8"
+                                        Background="{StaticResource SafeSoftBrush}" BorderBrush="{StaticResource SafeLineBrush}" BorderThickness="1">
+                                    <DockPanel>
+                                        <TextBlock Style="{StaticResource T.Icon}" Text="&#xE73E;" FontSize="12" Foreground="{StaticResource SafeBrush}" Margin="0,0,9,0"/>
+                                        <TextBlock x:Name="SettingsBackupText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </Border>
+
+                                <TextBlock Text="VAULT FILE" Style="{StaticResource T.Overline}" Margin="1,26,0,6"/>
+                                <TextBlock x:Name="SettingsVaultPath" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                           Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="24,14">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource Btn.Ghost}" Content="Cancel" MinWidth="84" Click="ModalCancel_Click"/>
+                                    <Button Style="{StaticResource Btn.Primary}" Content="Save &amp; re-encrypt" Margin="8,0,0,0" Click="SettingsSave_Click"/>
+                                </StackPanel>
+                                <TextBlock x:Name="SettingsError" Style="{StaticResource T.Error}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Backup passphrase -->
+            <Grid x:Name="BackupCard" Width="432" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                <Border Style="{StaticResource ShadowLayer}" CornerRadius="14"/>
+                <Border Style="{StaticResource ModalCard}">
+                    <StackPanel>
+                        <StackPanel Margin="24,24,24,0">
+                            <Border Style="{StaticResource IconTile}">
+                                <TextBlock Style="{StaticResource T.Icon}" Text="&#xE8D7;" FontSize="16" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock x:Name="BackupTitle" Style="{StaticResource T.Title}" Margin="0,16,0,0"/>
+                            <TextBlock x:Name="BackupBody" Style="{StaticResource T.Caption}" Margin="0,4,0,0"/>
+                            <TextBlock Style="{StaticResource T.Label}" Text="Backup passphrase" Margin="1,18,0,7"/>
+                            <PasswordBox x:Name="BackupPassBox" Style="{StaticResource SecretBox}" local:Ui.Placeholder="Backup passphrase" MaxLength="256"/>
+                            <StackPanel x:Name="BackupConfirmPanel">
+                                <TextBlock Style="{StaticResource T.Label}" Text="Confirm passphrase" Margin="1,14,0,7"/>
+                                <PasswordBox x:Name="BackupConfirmBox" Style="{StaticResource SecretBox}" local:Ui.Placeholder="Repeat it" MaxLength="256"/>
+                            </StackPanel>
+                            <TextBlock x:Name="BackupError" Style="{StaticResource T.Error}" Margin="1,12,0,0"/>
+                        </StackPanel>
+                        <Border Style="{StaticResource Hairline}" Margin="0,14,0,0"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,14">
+                            <Button Style="{StaticResource Btn.Ghost}" Content="Back" MinWidth="84" Click="ModalCancel_Click"/>
+                            <Button x:Name="BackupOkBtn" Style="{StaticResource Btn.Primary}" Margin="8,0,0,0" MinWidth="112" Click="BackupOk_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Confirm (destructive) -->
+            <Grid x:Name="ConfirmCard" Width="412" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                <Border Style="{StaticResource ShadowLayer}" CornerRadius="14"/>
+                <Border Style="{StaticResource ModalCard}">
+                    <StackPanel>
+                        <StackPanel Margin="24,24,24,0">
+                            <Border Style="{StaticResource IconTile}">
+                                <TextBlock Style="{StaticResource T.Icon}" Text="&#xE74D;" FontSize="16" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock x:Name="ConfirmTitle" Style="{StaticResource T.Title}" Margin="0,16,0,0" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="ConfirmBody" Style="{StaticResource T.Caption}" Margin="0,5,0,0"/>
+                        </StackPanel>
+                        <Border Style="{StaticResource Hairline}" Margin="0,22,0,0"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,14">
+                            <Button Style="{StaticResource Btn.Ghost}" Content="Cancel" MinWidth="84" Click="ModalCancel_Click"/>
+                            <Button x:Name="ConfirmOkBtn" Style="{StaticResource Btn.Primary}" Margin="8,0,0,0" MinWidth="112" Click="ConfirmOk_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

@@ -2,16 +2,15 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>CreepyVault</AssemblyName>
     <RootNamespace>CreepyVault</RootNamespace>
     <ApplicationIcon>CreepyVault.ico</ApplicationIcon>
-    <Version>2.0.0</Version>
-    <AssemblyVersion>2.0.0.0</AssemblyVersion>
-    <FileVersion>2.0.0.0</FileVersion>
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
     <Product>CreepyVault</Product>
     <Company>CreepyWatch</Company>
     <Description>Offline personal alt-account vault and safe launcher switcher for Battle.net and Riot Client.</Description>
@@ -26,8 +25,10 @@
 
   <ItemGroup>
     <Using Include="System.IO" />
-    <Using Include="System.Drawing" />
-    <Using Include="System.Windows.Forms" />
     <InternalsVisibleTo Include="CreepyVault.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="CreepyVault.ico" />
   </ItemGroup>
 </Project>
