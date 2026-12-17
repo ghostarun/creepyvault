@@ -40,25 +40,26 @@ internal sealed class MainForm : Form
 
     // Vault controls
     private Label _headerModeLabel = null!;
-    private Label _preflightLabel = null!;
+    private StatusPillLabel _preflightPill = null!;
     private ListBox _accountList = null!;
-    private Button _filterAllBtn = null!;
-    private Button _filterBnetBtn = null!;
-    private Button _filterRiotBtn = null!;
-    private Button _switchBtn = null!;
-    private Button _copyLoginBtn = null!;
-    private Button _copyPassBtn = null!;
-    private Button _editBtn = null!;
-    private Button _deleteBtn = null!;
+    private TextBox _searchBox = null!;
+    private PillButton _filterAllBtn = null!;
+    private PillButton _filterBnetBtn = null!;
+    private PillButton _filterRiotBtn = null!;
+    private PillButton _switchBtn = null!;
+    private PillButton _copyLoginBtn = null!;
+    private PillButton _copyPassBtn = null!;
+    private PillButton _editBtn = null!;
+    private PillButton _deleteBtn = null!;
     private Panel _statusStrip = null!;
     private Label _statusText = null!;
-    private Button _clearClipBtn = null!;
+    private PillButton _clearClipBtn = null!;
 
     public MainForm()
     {
-        Text = "CreepyVault — Offline Alt Vault";
-        MinimumSize = new Size(680, 500);
-        Size = new Size(740, 540);
+        Text = "CreepyVault";
+        MinimumSize = new Size(740, 540);
+        Size = new Size(800, 580);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = UiTheme.Bg;
         ForeColor = UiTheme.Text;
@@ -115,13 +116,13 @@ internal sealed class MainForm : Form
     private void BuildSetupPanel()
     {
         _setupPanel = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Bg, Visible = false };
-        var card = new Panel
+        var card = new RoundedCardPanel
         {
-            Size = new Size(500, 418),
-            BackColor = UiTheme.Surface,
-            Padding = new Padding(26)
+            Size = new Size(510, 426),
+            CornerRadius = 16,
+            FillColor = UiTheme.Surface,
+            BorderColor = UiTheme.Border
         };
-        card.Paint += DrawCardBorder;
 
         var title = UiTheme.MakeLabel("CreepyVault", font: UiTheme.TitleFont);
         title.Location = new Point(26, 22);
@@ -178,8 +179,13 @@ internal sealed class MainForm : Form
     private void BuildUnlockPanel()
     {
         _unlockPanel = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Bg, Visible = false };
-        var card = new Panel { Size = new Size(440, 250), BackColor = UiTheme.Surface };
-        card.Paint += DrawCardBorder;
+        var card = new RoundedCardPanel
+        {
+            Size = new Size(440, 260),
+            CornerRadius = 16,
+            FillColor = UiTheme.Surface,
+            BorderColor = UiTheme.Border
+        };
 
         var title = UiTheme.MakeLabel("CreepyVault", font: UiTheme.TitleFont);
         title.Location = new Point(28, 24);
@@ -215,12 +221,12 @@ internal sealed class MainForm : Form
     {
         _vaultPanel = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Bg, Visible = false };
 
-        // Top Header Bar
-        var header = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = UiTheme.Surface, Padding = new Padding(16, 10, 16, 10) };
+        // Top Seamless Header Bar
+        var header = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = UiTheme.Bg, Padding = new Padding(20, 12, 20, 8) };
         var title = UiTheme.MakeLabel("CreepyVault", font: UiTheme.TitleFont);
-        title.Location = new Point(16, 8);
+        title.Location = new Point(20, 10);
         _headerModeLabel = UiTheme.MakeLabel("", muted: true, font: UiTheme.SmallFont);
-        _headerModeLabel.Location = new Point(18, 33);
+        _headerModeLabel.Location = new Point(21, 38);
 
         var rightHeader = new FlowLayoutPanel
         {
@@ -229,57 +235,61 @@ internal sealed class MainForm : Form
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
             BackColor = Color.Transparent,
-            Padding = new Padding(0, 4, 0, 0)
+            Padding = new Padding(0, 6, 0, 0)
         };
-        _preflightLabel = UiTheme.MakeLabel("● Offline Ready", font: UiTheme.SmallFont);
-        _preflightLabel.ForeColor = UiTheme.SafeGreen;
-        _preflightLabel.Margin = new Padding(0, 8, 14, 0);
+        _preflightPill = new StatusPillLabel { Margin = new Padding(0, 4, 12, 0) };
+        _preflightPill.UpdatePill("● Safe · Offline", UiTheme.SafeGreen, UiTheme.SafeGreenBg);
 
-        var settingsBtn = UiTheme.MakeButton("Settings", width: 82, height: 30);
-        settingsBtn.Margin = new Padding(0, 2, 8, 0);
+        var settingsBtn = UiTheme.MakeButton("Settings", width: 84, height: 32, radius: 8);
+        settingsBtn.Margin = new Padding(0, 1, 8, 0);
         settingsBtn.Click += (_, _) => OpenSettings();
 
-        var lockBtn = UiTheme.MakeButton("Lock", width: 68, height: 30);
-        lockBtn.Margin = new Padding(0, 2, 0, 0);
+        var lockBtn = UiTheme.MakeButton("Lock", width: 70, height: 32, radius: 8);
+        lockBtn.Margin = new Padding(0, 1, 0, 0);
         lockBtn.Click += (_, _) => LockVault("Vault locked.");
 
-        rightHeader.Controls.AddRange([_preflightLabel, settingsBtn, lockBtn]);
+        rightHeader.Controls.AddRange([_preflightPill, settingsBtn, lockBtn]);
         header.Controls.AddRange([title, _headerModeLabel, rightHeader]);
 
-        // Filter & Add Bar
-        var toolbar = new Panel { Dock = DockStyle.Top, Width = 720, Height = 46, BackColor = UiTheme.Bg, Padding = new Padding(16, 8, 16, 6) };
-        _filterAllBtn = UiTheme.MakeButton("All", width: 64, height: 28);
-        _filterAllBtn.Location = new Point(16, 9);
+        // Segmented Filter + Search + Add Bar
+        var toolbar = new Panel { Dock = DockStyle.Top, Width = 780, Height = 50, BackColor = UiTheme.Bg, Padding = new Padding(20, 8, 20, 8) };
+        _filterAllBtn = UiTheme.MakeButton("All", width: 74, height: 30, radius: 15);
+        _filterAllBtn.Location = new Point(20, 10);
         _filterAllBtn.Click += (_, _) => SetFilter(null);
 
-        _filterBnetBtn = UiTheme.MakeButton("Battle.net", width: 88, height: 28);
-        _filterBnetBtn.Location = new Point(86, 9);
+        _filterBnetBtn = UiTheme.MakeButton("Battle.net", width: 102, height: 30, radius: 15);
+        _filterBnetBtn.Location = new Point(100, 10);
         _filterBnetBtn.Click += (_, _) => SetFilter(AccountPlatform.BattleNet);
 
-        _filterRiotBtn = UiTheme.MakeButton("Riot", width: 66, height: 28);
-        _filterRiotBtn.Location = new Point(180, 9);
+        _filterRiotBtn = UiTheme.MakeButton("Riot", width: 78, height: 30, radius: 15);
+        _filterRiotBtn.Location = new Point(208, 10);
         _filterRiotBtn.Click += (_, _) => SetFilter(AccountPlatform.Riot);
 
-        var addBtn = UiTheme.MakeButton("+ Add Account", primary: true, width: 122, height: 28);
+        _searchBox = UiTheme.MakeTextBox(placeholder: "Search accounts... (Ctrl+F)");
+        _searchBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _searchBox.SetBounds(298, 12, toolbar.Width - 452, 26);
+        _searchBox.TextChanged += (_, _) => { TouchActivity(); RefreshAccountList(SelectedAccount?.Id); };
+
+        var addBtn = UiTheme.MakeButton("+ Add Account", primary: true, width: 126, height: 30, radius: 8);
         addBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        addBtn.Location = new Point(toolbar.Width - 138, 9);
+        addBtn.Location = new Point(toolbar.Width - 146, 10);
         addBtn.Click += (_, _) => AddAccount();
-        toolbar.Controls.AddRange([_filterAllBtn, _filterBnetBtn, _filterRiotBtn, addBtn]);
+        toolbar.Controls.AddRange([_filterAllBtn, _filterBnetBtn, _filterRiotBtn, _searchBox, addBtn]);
 
         // Bottom Status & Clipboard Bar
-        _statusStrip = new Panel { Dock = DockStyle.Bottom, Width = 720, Height = 36, BackColor = UiTheme.Surface, Padding = new Padding(16, 6, 16, 6) };
+        _statusStrip = new Panel { Dock = DockStyle.Bottom, Width = 780, Height = 38, BackColor = UiTheme.Surface, Padding = new Padding(20, 6, 20, 6) };
         _statusText = UiTheme.MakeLabel("Ready · Offline", muted: true, font: UiTheme.SmallFont);
-        _statusText.Location = new Point(16, 10);
-        _clearClipBtn = UiTheme.MakeButton("Clear Now", width: 82, height: 24);
+        _statusText.Location = new Point(20, 11);
+        _clearClipBtn = UiTheme.MakeButton("Clear Now", width: 84, height: 24, radius: 6);
         _clearClipBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _clearClipBtn.Location = new Point(_statusStrip.Width - 98, 6);
+        _clearClipBtn.Location = new Point(_statusStrip.Width - 104, 7);
         _clearClipBtn.Visible = false;
         _clearClipBtn.Click += (_, _) =>
         {
             if (_switchInProgress)
             {
                 CancelAutoLogin();
-                SetStatus("Battle.net auto-login cancelled.", isWarning: true);
+                SetStatus("Auto-login cancelled.", isWarning: true);
             }
             else
             {
@@ -288,8 +298,8 @@ internal sealed class MainForm : Form
         };
         _statusStrip.Controls.AddRange([_statusText, _clearClipBtn]);
 
-        // Action Bar for Selected Account
-        var actionBar = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = UiTheme.Bg, Padding = new Padding(16, 8, 16, 8) };
+        // Floating Action Bar for Selected Account
+        var actionBar = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = UiTheme.Bg, Padding = new Padding(20, 10, 20, 10) };
         var actionFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -297,38 +307,38 @@ internal sealed class MainForm : Form
             WrapContents = false,
             BackColor = Color.Transparent
         };
-        _switchBtn = UiTheme.MakeButton("Safe Switch", primary: true, width: 118, height: 34);
-        _switchBtn.Margin = new Padding(0, 0, 8, 0);
+        _switchBtn = UiTheme.MakeButton("Safe Switch", primary: true, width: 124, height: 36, radius: 9);
+        _switchBtn.Margin = new Padding(0, 0, 10, 0);
         _switchBtn.Click += (_, _) => RunSafeSwitch();
 
-        _copyLoginBtn = UiTheme.MakeButton("Copy Login", width: 98, height: 34);
+        _copyLoginBtn = UiTheme.MakeButton("Copy Login", width: 102, height: 36, radius: 9);
         _copyLoginBtn.Margin = new Padding(0, 0, 8, 0);
         _copyLoginBtn.Click += (_, _) => CopySelectedLogin();
 
-        _copyPassBtn = UiTheme.MakeButton("Copy Pass", width: 96, height: 34);
-        _copyPassBtn.Margin = new Padding(0, 0, 16, 0);
+        _copyPassBtn = UiTheme.MakeButton("Copy Pass", width: 100, height: 36, radius: 9);
+        _copyPassBtn.Margin = new Padding(0, 0, 18, 0);
         _copyPassBtn.Click += (_, _) => CopySelectedPassword();
 
-        _editBtn = UiTheme.MakeButton("Edit", width: 68, height: 34);
+        _editBtn = UiTheme.MakeButton("Edit", width: 72, height: 36, radius: 9);
         _editBtn.Margin = new Padding(0, 0, 8, 0);
         _editBtn.Click += (_, _) => EditSelectedAccount();
 
-        _deleteBtn = UiTheme.MakeButton("Delete", width: 72, height: 34);
+        _deleteBtn = UiTheme.MakeButton("Delete", width: 76, height: 36, radius: 9);
         _deleteBtn.Click += (_, _) => DeleteSelectedAccount();
 
         actionFlow.Controls.AddRange([_switchBtn, _copyLoginBtn, _copyPassBtn, _editBtn, _deleteBtn]);
         actionBar.Controls.Add(actionFlow);
 
-        // Account List Container
+        // Floating Account Cards Container
         var listHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 4), BackColor = UiTheme.Bg };
         _accountList = new ListBox
         {
             Dock = DockStyle.Fill,
-            BackColor = UiTheme.Surface,
+            BackColor = UiTheme.Bg,
             ForeColor = UiTheme.Text,
-            BorderStyle = BorderStyle.FixedSingle,
+            BorderStyle = BorderStyle.None,
             DrawMode = DrawMode.OwnerDrawFixed,
-            ItemHeight = 60,
+            ItemHeight = 76,
             IntegralHeight = false
         };
         _accountList.DrawItem += DrawAccountRow;
@@ -519,23 +529,36 @@ internal sealed class MainForm : Form
         RefreshAccountList();
     }
 
-    private static void StyleFilterButton(Button btn, bool active)
+    private static void StyleFilterButton(PillButton btn, bool active)
     {
-        btn.BackColor = active ? UiTheme.SurfaceAlt : UiTheme.Bg;
-        btn.FlatAppearance.BorderColor = active ? UiTheme.Accent : UiTheme.Border;
-        btn.ForeColor = active ? UiTheme.Text : UiTheme.TextMuted;
+        btn.IsActiveChip = active;
+        btn.Invalidate();
     }
 
     private void RefreshAccountList(string? selectId = null)
     {
+        int total = _session?.Accounts.Count ?? 0;
+        int bnetCount = _session?.Accounts.Count(a => a.Platform == AccountPlatform.BattleNet) ?? 0;
+        int riotCount = _session?.Accounts.Count(a => a.Platform == AccountPlatform.Riot) ?? 0;
+        _filterAllBtn.Text = $"All ({total})";
+        _filterBnetBtn.Text = $"Battle.net ({bnetCount})";
+        _filterRiotBtn.Text = $"Riot ({riotCount})";
+
+        string query = _searchBox?.Text.Trim() ?? string.Empty;
+
         _accountList.BeginUpdate();
         _accountList.Items.Clear();
         if (_session is not null)
         {
             foreach (var acc in _session.Accounts)
             {
-                if (_platformFilter is null || acc.Platform == _platformFilter.Value)
-                    _accountList.Items.Add(acc);
+                if (_platformFilter is not null && acc.Platform != _platformFilter.Value) continue;
+                if (!string.IsNullOrEmpty(query) &&
+                    !acc.Label.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !acc.Handle.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !acc.Notes.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                _accountList.Items.Add(acc);
             }
         }
         if (selectId is not null)
@@ -925,15 +948,9 @@ internal sealed class MainForm : Form
     {
         string? game = LauncherGuard.FindActiveGameProcess();
         if (game is null)
-        {
-            _preflightLabel.Text = "● Safe · Offline";
-            _preflightLabel.ForeColor = UiTheme.SafeGreen;
-        }
+            _preflightPill.UpdatePill("● Safe · Offline", UiTheme.SafeGreen, UiTheme.SafeGreenBg);
         else
-        {
-            _preflightLabel.Text = $"● Game Active: {game}";
-            _preflightLabel.ForeColor = UiTheme.WarnAmber;
-        }
+            _preflightPill.UpdatePill($"● Active: {game}", UiTheme.WarnAmber, UiTheme.WarnAmberBg);
     }
 
     private void SetStatus(string text, bool isWarning = false)
@@ -948,43 +965,67 @@ internal sealed class MainForm : Form
         if (e.Index < 0 || e.Index >= _accountList.Items.Count) return;
         if (_accountList.Items[e.Index] is not AccountRecord acc) return;
 
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (var outerBg = new SolidBrush(UiTheme.Bg))
+            g.FillRectangle(outerBg, e.Bounds);
+
         bool selected = (e.State & DrawItemState.Selected) != 0;
-        using var bgBrush = new SolidBrush(selected ? UiTheme.SurfaceAlt : UiTheme.Surface);
-        e.Graphics.FillRectangle(bgBrush, e.Bounds);
+        var cardRect = new RectangleF(e.Bounds.X + 4, e.Bounds.Y + 4, e.Bounds.Width - 10, e.Bounds.Height - 8);
+        using var cardPath = UiTheme.CreateRoundedRect(cardRect, 10f);
+
+        using (var cardBrush = new SolidBrush(selected ? UiTheme.SurfaceElevated : UiTheme.Surface))
+            g.FillPath(cardBrush, cardPath);
+        using (var borderPen = new Pen(selected ? UiTheme.BorderStrong : UiTheme.Border, 1f))
+            g.DrawPath(borderPen, cardPath);
 
         if (selected)
         {
             using var accentBrush = new SolidBrush(UiTheme.Accent);
-            e.Graphics.FillRectangle(accentBrush, e.Bounds.X, e.Bounds.Y + 4, 3, e.Bounds.Height - 8);
+            using var railPath = UiTheme.CreateRoundedRect(new RectangleF(cardRect.X + 3, cardRect.Y + 12, 3.5f, cardRect.Height - 24), 2f);
+            g.FillPath(accentBrush, railPath);
         }
 
-        // Bottom subtle divider
-        using var divPen = new Pen(UiTheme.Border);
-        e.Graphics.DrawLine(divPen, e.Bounds.X + 12, e.Bounds.Bottom - 1, e.Bounds.Right - 12, e.Bounds.Bottom - 1);
-
-        // Platform badge
+        // Rounded Platform Pill Badge
         bool isBnet = acc.Platform == AccountPlatform.BattleNet;
-        var badgeRect = new Rectangle(e.Bounds.X + 14, e.Bounds.Y + 18, 48, 22);
-        using (var badgeBrush = new SolidBrush(isBnet ? UiTheme.BnetBadge : UiTheme.RiotBadge))
-            e.Graphics.FillRectangle(badgeBrush, badgeRect);
-        TextRenderer.DrawText(e.Graphics, isBnet ? "BNET" : "RIOT", UiTheme.SmallFont, badgeRect, Color.White,
+        var badgeRect = new RectangleF(cardRect.X + 16, cardRect.Y + 21, 52, 24);
+        using (var bp = UiTheme.CreateRoundedRect(badgeRect, 6f))
+        {
+            using var bb = new SolidBrush(isBnet ? UiTheme.BnetBadgeBg : UiTheme.RiotBadgeBg);
+            g.FillPath(bb, bp);
+            using var bpen = new Pen(isBnet ? UiTheme.BnetBadge : UiTheme.RiotBadge, 1f);
+            g.DrawPath(bpen, bp);
+        }
+        TextRenderer.DrawText(g, isBnet ? "BNET" : "RIOT", UiTheme.BadgeFont, Rectangle.Round(badgeRect),
+            isBnet ? Color.FromArgb(120, 190, 255) : Color.FromArgb(255, 130, 130),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
         // Primary line: Label + Handle
-        int textX = e.Bounds.X + 76;
-        TextRenderer.DrawText(e.Graphics, acc.Label, UiTheme.HeadingFont, new Point(textX, e.Bounds.Y + 10), UiTheme.Text);
+        int textX = (int)cardRect.X + 82;
+        TextRenderer.DrawText(g, acc.Label, UiTheme.HeadingFont, new Point(textX, (int)cardRect.Y + 12), UiTheme.Text);
 
         if (!string.IsNullOrWhiteSpace(acc.Handle))
         {
             Size labelSize = TextRenderer.MeasureText(acc.Label, UiTheme.HeadingFont);
-            TextRenderer.DrawText(e.Graphics, acc.Handle, UiTheme.MonoFont, new Point(textX + labelSize.Width + 6, e.Bounds.Y + 12), UiTheme.TextMuted);
+            TextRenderer.DrawText(g, acc.Handle, UiTheme.MonoFont, new Point(textX + labelSize.Width + 8, (int)cardRect.Y + 14), UiTheme.TextMuted);
         }
 
         // Secondary line: Masked login + notes
         string sub = acc.MaskedLogin();
         if (!string.IsNullOrWhiteSpace(acc.Notes)) sub += $"  ·  {acc.Notes}";
-        if (!acc.HasPassword) sub += "  ·  (no password saved)";
-        TextRenderer.DrawText(e.Graphics, sub, UiTheme.SmallFont, new Point(textX, e.Bounds.Y + 34), UiTheme.TextMuted);
+        TextRenderer.DrawText(g, sub, UiTheme.SmallFont, new Point(textX, (int)cardRect.Y + 38), UiTheme.TextMuted);
+
+        // Right-aligned status chip
+        string chipText = acc.HasPassword ? "Ready" : "No Pass";
+        var chipRect = new RectangleF(cardRect.Right - 72, cardRect.Y + 22, 58, 22);
+        using (var cp = UiTheme.CreateRoundedRect(chipRect, 11f))
+        {
+            using var cb = new SolidBrush(acc.HasPassword ? UiTheme.SafeGreenBg : UiTheme.WarnAmberBg);
+            g.FillPath(cb, cp);
+        }
+        TextRenderer.DrawText(g, chipText, UiTheme.SmallFont, Rectangle.Round(chipRect),
+            acc.HasPassword ? UiTheme.SafeGreen : UiTheme.WarnAmber,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
     private void OnGlobalKeyDown(object? sender, KeyEventArgs e)
@@ -996,6 +1037,12 @@ internal sealed class MainForm : Form
         {
             e.SuppressKeyPress = true;
             LockVault("Vault locked (Ctrl+L).");
+        }
+        else if (e.Control && e.KeyCode == Keys.F)
+        {
+            e.SuppressKeyPress = true;
+            _searchBox.Focus();
+            _searchBox.SelectAll();
         }
         else if (e.Control && e.KeyCode == Keys.N)
         {
