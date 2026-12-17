@@ -58,7 +58,7 @@ internal static class RiotUiaLogin
             }
 
             if (!foundSignIn)
-                return new SwitchResult(true, "Riot Client focused · If already signed in, click Sign Out, then press Ctrl+Alt+R.");
+                return new SwitchResult(true, "Riot Client focused · If already signed in, click Sign Out, then click Safe Switch again.");
 
             bringToFrontOnUiThread(riotHwnd);
             reportStatus($"Filling Riot Sign In for {accountLabel} via UIA...");

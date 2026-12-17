@@ -27,7 +27,7 @@
 3. **Launcher & Game Precautions (`src/CreepyVault/LauncherGuard.cs`, `BattleNetAutoLogin.cs`):**
    - **Preflight Game Guard:** Blocks switching whenever `Overwatch.exe`, `VALORANT-Win64-Shipping.exe`, `VALORANT.exe`, `League of Legends.exe`, or `LeagueClientUx.exe` is running. Opens zero handles on game processes and never touches `vgc`/`vgk`.
    - **Safe Manual Defaults:** Both Battle.net `SavedAccountNames` email prefill and Battle.net auto-submit are **OFF by default** (opt-in in Settings). By default, `Safe Switch` cycles the idle launcher and copies your Login email/username to the clipboard (`Ctrl+V` → then click **Copy Pass** or `Ctrl+2`).
-   - **Riot Client UIA Autofill (`Ctrl + Alt + R`):** Zero `SendInput`, zero pixel clicks, zero clipboard exposure. When a Riot account is selected and you are on Riot Client's Sign In screen, pressing `Ctrl + Alt + R` positively verifies the `username` & `password` (`IsPassword == true`) UIA elements via Windows UI Automation and fills both via `ValuePattern.SetValue()` (refuses Home/EULA/Patch/CAPTCHA; you click Sign In). Manual `Copy Login` / `Copy Pass` remain available anytime.
+   - **Riot Client UIA Autofill (`Safe Switch`):** Zero `SendInput`, zero pixel clicks, zero clipboard exposure. Clicking **Safe Switch** on a Riot account relaunches and focuses Riot Client, verifies the `username` & `password` (`IsPassword == true`) UIA elements, fills both via `ValuePattern.SetValue()`, and invokes the newly-enabled Sign In button via `InvokePattern.Invoke()` (fails closed on Home/EULA/Patch/CAPTCHA). Manual `Copy Login` / `Copy Pass` remain available anytime.
    - **Personal Scope Only:** Built strictly for managing your **own** personal alt accounts locally. Do not share accounts or vaults.
 
 4. **Auto-Wiping Clipboard (`src/CreepyVault/SecureClipboard.cs`):**
@@ -56,7 +56,6 @@ dotnet run --project .\tests\CreepyVault.Tests\CreepyVault.Tests.csproj -c Relea
 ```
 
 ## Shortcuts
-- `Ctrl + Alt + R` — Fill focused Riot Client Sign In screen via UIA (zero clipboard, Riot account selected)
 - `Ctrl + 1` — Copy selected account Login (auto-wiping clipboard)
 - `Ctrl + 2` — Copy selected account Password (auto-wiping clipboard)
 - `Ctrl + N` — Add account

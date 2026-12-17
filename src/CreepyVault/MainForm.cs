@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -6,19 +5,6 @@ namespace CreepyVault;
 
 internal sealed class MainForm : Form
 {
-    private const int WmHotKey = 0x0312;
-    private const int RiotFillHotkeyId = 0x4356;
-    private const uint ModAlt = 0x0001;
-    private const uint ModControl = 0x0002;
-    private const uint ModNoRepeat = 0x4000;
-    private const uint VkR = 0x52;
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-
     private readonly string _vaultPath = VaultStore.DefaultVaultPath;
     private readonly SecureClipboard _clipboard = new();
     private readonly System.Windows.Forms.Timer _uiTimer;
@@ -31,7 +17,6 @@ internal sealed class MainForm : Form
     private CancellationTokenSource? _autoLoginCts;
     private bool _switchInProgress;
     private Form? _activeModal;
-    private bool _riotHotkeyRegistered;
 
     private Panel _setupPanel = null!;
     private Panel _unlockPanel = null!;
@@ -118,23 +103,12 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        UnregisterRiotHotkey();
         CancelAutoLogin();
         _uiTimer.Stop();
         _clipboard.ClearIfOwned();
         _session?.Dispose();
         _session = null;
         base.OnFormClosing(e);
-    }
-
-    protected override void WndProc(ref Message m)
-    {
-        if (m.Msg == WmHotKey && m.WParam.ToInt32() == RiotFillHotkeyId)
-        {
-            TriggerRiotUiaFill();
-            return;
-        }
-        base.WndProc(ref m);
     }
 
     private void BuildSetupPanel()
@@ -486,7 +460,6 @@ internal sealed class MainForm : Form
 
     private void LockVault(string reason)
     {
-        UnregisterRiotHotkey();
         CancelAutoLogin();
         CloseActiveModal();
         ClearClipboardNow(null);
@@ -565,58 +538,6 @@ internal sealed class MainForm : Form
         _copyPassBtn.Enabled = has && acc!.HasPassword;
         _editBtn.Enabled = has;
         _deleteBtn.Enabled = has;
-        SyncRiotHotkey();
-    }
-
-    private void SyncRiotHotkey()
-    {
-        bool shouldRegister =
-            _session is not null &&
-            !_switchInProgress &&
-            SelectedAccount is { Platform: AccountPlatform.Riot, HasPassword: true } a &&
-            !string.IsNullOrWhiteSpace(a.Login);
-
-        if (shouldRegister && !_riotHotkeyRegistered && IsHandleCreated)
-        {
-            _riotHotkeyRegistered = RegisterHotKey(Handle, RiotFillHotkeyId, ModControl | ModAlt | ModNoRepeat, VkR);
-        }
-        else if (!shouldRegister && _riotHotkeyRegistered)
-        {
-            UnregisterRiotHotkey();
-        }
-    }
-
-    private void UnregisterRiotHotkey()
-    {
-        if (!_riotHotkeyRegistered) return;
-        if (IsHandleCreated) UnregisterHotKey(Handle, RiotFillHotkeyId);
-        _riotHotkeyRegistered = false;
-    }
-
-    private async void TriggerRiotUiaFill()
-    {
-        if (_session is null || _switchInProgress || SelectedAccount is not { Platform: AccountPlatform.Riot } acc)
-            return;
-
-        TouchActivity();
-        byte[] pwSnapshot = acc.PasswordUtf8.ToArray();
-        string label = acc.Label;
-        string login = acc.Login;
-        _switchInProgress = true;
-        UpdateActionButtons();
-        SetStatus($"Filling Riot Sign In for {label} via UIA...");
-
-        try
-        {
-            SwitchResult res = await Task.Run(() => RiotUiaLogin.FillForegroundRiotSignIn(label, login, pwSnapshot));
-            SetStatus(res.Message, isWarning: !res.Ok);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(pwSnapshot);
-            _switchInProgress = false;
-            UpdateActionButtons();
-        }
     }
 
     private void AddAccount()
