@@ -12,6 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.4.1] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.4.1-riot-uia-submit-and-focus.md`](./docs/patches/v1.4.1-riot-uia-submit-and-focus.md) · **Git tag:** `v1.4.1`
+
+### Added
+- **Riot UIA `InvokePattern` Submit & Auto-Focus (`RiotUiaLogin.cs`, `MainForm.cs`):** `Safe Switch` on a Riot account now automatically brings `"Riot Client"` to front, fills `username` + `password` via UIA `ValuePattern.SetValue`, and invokes the newly-enabled Sign In arrow button via UIA `InvokePattern.Invoke()` — 100% pure UIA (zero `SendInput`, zero clipboard, zero pixel clicks). If Riot Client is already signed in on Home, it cleanly prompts you to click Sign Out and press `Ctrl+Alt+R`.
+
+### Verification
+- `.\scripts\build-release.ps1`: **`19/19` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.4.0] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.4.0-riot-uia-autofill.md`](./docs/patches/v1.4.0-riot-uia-autofill.md) · **Git tag:** `v1.4.0`
