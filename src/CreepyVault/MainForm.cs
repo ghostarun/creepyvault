@@ -16,6 +16,7 @@ internal sealed class MainForm : Form
     private string _clipboardLabel = string.Empty;
     private CancellationTokenSource? _autoLoginCts;
     private bool _switchInProgress;
+    private Form? _activeModal;
 
     private Panel _setupPanel = null!;
     private Panel _unlockPanel = null!;
@@ -398,13 +399,13 @@ internal sealed class MainForm : Form
         _unlockSubmitBtn.Text = needsPass ? "Unlock Vault" : "Unlock with Windows Account";
         _unlockModeLabel.Text = $"Unlock Mode: {FormatMode(_detectedVaultMode)}";
 
+        ShowPanel(_unlockPanel);
         if (!needsPass && autoTryDpapi)
         {
             TryUnlockVault();
             return;
         }
 
-        ShowPanel(_unlockPanel);
         if (needsPass) _unlockPassInput.Focus();
     }
 
@@ -460,11 +461,22 @@ internal sealed class MainForm : Form
     private void LockVault(string reason)
     {
         CancelAutoLogin();
+        CloseActiveModal();
         ClearClipboardNow(null);
         _session?.Dispose();
         _session = null;
         _accountList.Items.Clear();
         PrepareUnlockView(autoTryDpapi: false, message: reason);
+    }
+
+    private void CloseActiveModal()
+    {
+        if (_activeModal is { IsDisposed: false } modal)
+        {
+            try { modal.DialogResult = DialogResult.Cancel; modal.Close(); }
+            catch { /* Already closing */ }
+        }
+        _activeModal = null;
     }
 
     private void SetFilter(AccountPlatform? filter)
@@ -530,10 +542,14 @@ internal sealed class MainForm : Form
 
     private void AddAccount()
     {
-        if (_session is null) return;
+        if (_session is not { } activeSession) return;
         TouchActivity();
         using var dlg = new AccountEditorDialog();
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _activeModal = dlg;
+        DialogResult res;
+        try { res = dlg.ShowDialog(this); }
+        finally { if (ReferenceEquals(_activeModal, dlg)) _activeModal = null; }
+        if (res != DialogResult.OK || !ReferenceEquals(_session, activeSession)) return;
 
         var acc = new AccountRecord
         {
@@ -556,10 +572,14 @@ internal sealed class MainForm : Form
 
     private void EditSelectedAccount()
     {
-        if (_session is null || SelectedAccount is not { } acc) return;
+        if (_session is not { } activeSession || SelectedAccount is not { } acc) return;
         TouchActivity();
         using var dlg = new AccountEditorDialog(acc);
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _activeModal = dlg;
+        DialogResult res;
+        try { res = dlg.ShowDialog(this); }
+        finally { if (ReferenceEquals(_activeModal, dlg)) _activeModal = null; }
+        if (res != DialogResult.OK || !ReferenceEquals(_session, activeSession)) return;
 
         acc.Platform = dlg.SelectedPlatform;
         acc.Label = dlg.AccountLabel;
@@ -581,7 +601,7 @@ internal sealed class MainForm : Form
 
     private void DeleteSelectedAccount()
     {
-        if (_session is null || SelectedAccount is not { } acc) return;
+        if (_session is not { } activeSession || SelectedAccount is not { } acc) return;
         TouchActivity();
         var res = MessageBox.Show(
             this,
@@ -590,7 +610,7 @@ internal sealed class MainForm : Form
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning);
 
-        if (res != DialogResult.Yes) return;
+        if (res != DialogResult.Yes || !ReferenceEquals(_session, activeSession)) return;
         _session.Accounts.Remove(acc);
         acc.Dispose();
         SaveCurrentSession();
@@ -610,14 +630,7 @@ internal sealed class MainForm : Form
             !string.IsNullOrWhiteSpace(acc.Login) &&
             acc.HasPassword;
 
-        bool runRiotAutoLogin =
-            acc.Platform == AccountPlatform.Riot &&
-            _session.Settings.AutoSubmitRiotLogin &&
-            !string.IsNullOrWhiteSpace(acc.Login) &&
-            acc.HasPassword;
-
-        bool runAutoLogin = runBnetAutoLogin || runRiotAutoLogin;
-        byte[] pwSnapshot = runAutoLogin ? acc.PasswordUtf8.ToArray() : Array.Empty<byte>();
+        byte[] pwSnapshot = runBnetAutoLogin ? acc.PasswordUtf8.ToArray() : Array.Empty<byte>();
         string accLabel = acc.Label;
         string accLogin = acc.Login;
         var settings = _session.Settings;
@@ -630,7 +643,7 @@ internal sealed class MainForm : Form
 
         UpdateActionButtons();
         _clearClipBtn.Text = "Cancel";
-        _clearClipBtn.Visible = runAutoLogin;
+        _clearClipBtn.Visible = runBnetAutoLogin;
         SetStatus($"Switching launcher for {accLabel}...");
         Cursor = Cursors.WaitCursor;
 
@@ -663,27 +676,6 @@ internal sealed class MainForm : Form
                         pwSnapshot,
                         _clipboard,
                         preExistingLogs,
-                        hwnd => (bool)Invoke(() => BattleNetAutoLogin.BringWindowToFront(hwnd)),
-                        msg => BeginInvoke(() =>
-                        {
-                            TouchActivity();
-                            _statusText.ForeColor = UiTheme.WarnAmber;
-                            _statusText.Text = msg;
-                        }),
-                        ct),
-                    ct);
-
-                SetStatus(loginRes.Message, isWarning: !loginRes.Ok);
-            }
-            else if (runRiotAutoLogin)
-            {
-                Cursor = Cursors.Default;
-                SwitchResult loginRes = await Task.Run(
-                    () => RiotAutoLogin.CompleteLoginAsync(
-                        accLabel,
-                        accLogin,
-                        pwSnapshot,
-                        _clipboard,
                         hwnd => (bool)Invoke(() => BattleNetAutoLogin.BringWindowToFront(hwnd)),
                         msg => BeginInvoke(() =>
                         {
@@ -759,10 +751,14 @@ internal sealed class MainForm : Form
 
     private void OpenSettings()
     {
-        if (_session is null) return;
+        if (_session is not { } activeSession) return;
         TouchActivity();
-        using var dlg = new SettingsDialog(_session, _vaultPath);
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        using var dlg = new SettingsDialog(activeSession, _vaultPath);
+        _activeModal = dlg;
+        DialogResult res;
+        try { res = dlg.ShowDialog(this); }
+        finally { if (ReferenceEquals(_activeModal, dlg)) _activeModal = null; }
+        if (res != DialogResult.OK || !ReferenceEquals(_session, activeSession)) return;
 
         byte[] newPass = dlg.ExtractNewPassphraseUtf8AndClear();
         try
@@ -781,7 +777,6 @@ internal sealed class MainForm : Form
             _session.Settings.ClipboardClearSeconds = dlg.ClipboardClearSeconds;
             _session.Settings.PrefillBattleNetEmail = dlg.PrefillBattleNetEmail;
             _session.Settings.AutoSubmitBattleNetLogin = dlg.AutoSubmitBattleNetLogin;
-            _session.Settings.AutoSubmitRiotLogin = dlg.AutoSubmitRiotLogin;
             _session.Settings.LockOnMinimize = dlg.LockOnMinimize;
             _session.Settings.CustomBattleNetPath = dlg.CustomBattleNetPath;
             _session.Settings.CustomRiotClientPath = dlg.CustomRiotClientPath;

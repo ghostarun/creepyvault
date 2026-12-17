@@ -4,19 +4,24 @@
   PowerShell 5.1 compatible. Blocks automatically if Overwatch, Valorant, or LoL is running.
 #>
 param(
-  [string]$Version = '1.0.0'
+  [string]$Version = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 # 1. Hands-off while gaming preflight guard
-$games = Get-Process -Name 'Overwatch','VALORANT-Win64-Shipping','VALORANT','League of Legends' -ErrorAction SilentlyContinue
+$games = Get-Process -Name 'Overwatch','VALORANT-Win64-Shipping','VALORANT','League of Legends','LeagueClientUx' -ErrorAction SilentlyContinue
 if ($games) {
   throw ('ABORTED: Active game detected -> ' + (($games | Select-Object -ExpandProperty ProcessName) -join ', '))
 }
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $SrcProj = Join-Path $RepoRoot 'src\CreepyVault\CreepyVault.csproj'
+if ([string]::IsNullOrWhiteSpace($Version)) {
+  [xml]$projXml = Get-Content $SrcProj
+  $Version = ($projXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+  if ([string]::IsNullOrWhiteSpace($Version)) { throw 'Could not read <Version> from CreepyVault.csproj' }
+}
 $TestProj = Join-Path $RepoRoot 'tests\CreepyVault.Tests\CreepyVault.Tests.csproj'
 $ReleaseDir = Join-Path $RepoRoot 'release'
 $PublishTmp = Join-Path $RepoRoot 'artifacts\publish'

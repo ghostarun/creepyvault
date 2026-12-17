@@ -15,7 +15,8 @@ internal static class LauncherGuard
         "Overwatch",
         "VALORANT-Win64-Shipping",
         "VALORANT",
-        "League of Legends"
+        "League of Legends",
+        "LeagueClientUx"
     ];
 
     public static string? FindActiveGameProcess(Func<IEnumerable<string>>? processNameProvider = null)

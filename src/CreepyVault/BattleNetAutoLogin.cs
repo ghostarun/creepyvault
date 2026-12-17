@@ -107,7 +107,11 @@ internal static class BattleNetAutoLogin
         // Allow Chromium post-load layout settle
         await Task.Delay(500, ct);
 
-        // Step 2: Email screen -> click Email input, Ctrl+A, Ctrl+V, Enter (+ Continue button fallback)
+        // Step 2: Refuse password-first screens (cached previous account) — never submit password into an unverified account
+        if (stage == BattleNetAuthStage.PasswordReady)
+            return new SwitchResult(false, "Battle.net opened a cached password screen — enable login reset or sign in manually.");
+
+        // Email screen -> click Email input, Ctrl+A, Ctrl+V, Enter (+ Continue button fallback)
         if (stage == BattleNetAuthStage.EmailReady)
         {
             reportStatus($"Entering email for {accountLabel}...");
@@ -127,8 +131,14 @@ internal static class BattleNetAutoLogin
 
                 SendCtrlKey(VkA);
                 await Task.Delay(60, ct);
+                if (!IsBattleNetLoginForeground(loginHwnd))
+                    return new SwitchResult(false, "Focus left Battle.net Login — aborted.");
+
                 SendCtrlKey(VkV);
                 await Task.Delay(140, ct);
+                if (!IsBattleNetLoginForeground(loginHwnd))
+                    return new SwitchResult(false, "Focus left Battle.net Login — aborted.");
+
                 SendKey(VkReturn);
             }
             finally
@@ -210,8 +220,14 @@ internal static class BattleNetAutoLogin
 
             SendCtrlKey(VkA);
             await Task.Delay(60, ct);
+            if (!IsBattleNetLoginForeground(loginHwnd))
+                return new SwitchResult(false, "Focus left Battle.net Login — password not pasted.");
+
             SendCtrlKey(VkV);
             await Task.Delay(140, ct);
+            if (!IsBattleNetLoginForeground(loginHwnd))
+                return new SwitchResult(false, "Focus left Battle.net Login — aborted before Enter.");
+
             SendKey(VkReturn);
             await Task.Delay(300, ct);
         }
@@ -251,7 +267,7 @@ internal static class BattleNetAutoLogin
             await Task.Delay(180, ct);
         }
 
-        return new SwitchResult(true, $"Submitted Battle.net login for {accountLabel} (clipboard wiped).");
+        return new SwitchResult(false, $"Submitted Battle.net login for {accountLabel}, not confirmed — check Battle.net window.");
     }
 
     internal static string? FindNewBattleNetLog(string logsDir, IReadOnlySet<string> preExistingLogs)
@@ -278,23 +294,24 @@ internal static class BattleNetAutoLogin
             if (line.Contains("web login complete", StringComparison.OrdinalIgnoreCase) ||
                 line.Contains("browser state changed: Done", StringComparison.OrdinalIgnoreCase))
             {
-                latest = BattleNetAuthStage.Completed;
+                return BattleNetAuthStage.Completed;
             }
-            else if (line.Contains("INVALID_PASSWORD", StringComparison.OrdinalIgnoreCase))
+            if (line.Contains("INVALID_PASSWORD", StringComparison.OrdinalIgnoreCase))
             {
-                latest = BattleNetAuthStage.InvalidPassword;
+                return BattleNetAuthStage.InvalidPassword;
             }
-            else if (line.Contains("finished loading. statusCode=200 state=Authenticator", StringComparison.OrdinalIgnoreCase))
+            if (line.Contains("finished loading. statusCode=200 state=Authenticator", StringComparison.OrdinalIgnoreCase))
             {
                 latest = BattleNetAuthStage.Authenticator;
             }
             else if (line.Contains("finished loading. statusCode=200 state=LoginCredential", StringComparison.OrdinalIgnoreCase))
             {
-                latest = BattleNetAuthStage.PasswordReady;
+                if (latest != BattleNetAuthStage.Authenticator) latest = BattleNetAuthStage.PasswordReady;
             }
             else if (line.Contains("finished loading. statusCode=200 state=Login", StringComparison.OrdinalIgnoreCase))
             {
-                latest = BattleNetAuthStage.EmailReady;
+                if (latest == BattleNetAuthStage.None || latest == BattleNetAuthStage.LoginSubmitted)
+                    latest = BattleNetAuthStage.EmailReady;
             }
             else if (line.Contains("UAuth: login submitted", StringComparison.OrdinalIgnoreCase))
             {
@@ -358,7 +375,10 @@ internal static class BattleNetAutoLogin
 
     internal static bool IsLoginWindowExpanded(IntPtr hwnd)
     {
-        return GetClientRect(hwnd, out Rect rect) && rect.Bottom >= MinExpandedLoginHeight && rect.Right >= 300;
+        if (!GetClientRect(hwnd, out Rect rect)) return false;
+        uint dpi = GetDpiForWindow(hwnd);
+        double scale = dpi >= 96 ? dpi / 96.0 : 1.0;
+        return rect.Bottom >= (int)(MinExpandedLoginHeight * scale) && rect.Right >= (int)(300 * scale);
     }
 
     private static BattleNetAuthStage ScanLogForStage(string logPath, ref long offset)
@@ -555,6 +575,9 @@ internal static class BattleNetAutoLogin
 
     [DllImport("user32.dll")]
     private static extern bool GetClientRect(IntPtr hWnd, out Rect lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern bool ClientToScreen(IntPtr hWnd, ref PointStruct lpPoint);

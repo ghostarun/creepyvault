@@ -347,6 +347,7 @@ internal static class TestRunner
         Assert(LauncherGuard.FindActiveGameProcess(() => ["explorer", "Overwatch"]) == "Overwatch.exe", "Did not detect Overwatch.");
         Assert(LauncherGuard.FindActiveGameProcess(() => ["VALORANT-Win64-Shipping"]) == "VALORANT-Win64-Shipping.exe", "Did not detect Valorant.");
         Assert(LauncherGuard.FindActiveGameProcess(() => ["League of Legends"]) == "League of Legends.exe", "Did not detect League of Legends.");
+        Assert(LauncherGuard.FindActiveGameProcess(() => ["LeagueClientUx"]) == "LeagueClientUx.exe", "Did not detect LeagueClientUx.");
     }
 
     private static void TestBattleNetConfigPrefill()
@@ -436,6 +437,9 @@ internal static class TestRunner
             == BattleNetAuthStage.Authenticator, "Expected Authenticator.");
         Assert(BattleNetAutoLogin.ParseLogChunk("E [UnifiedAuth] UAuth: login error: errorCode=INVALID_PASSWORD")
             == BattleNetAuthStage.InvalidPassword, "Expected InvalidPassword.");
+        Assert(BattleNetAutoLogin.ParseLogChunk(
+            "E [UnifiedAuth] UAuth: login error: errorCode=INVALID_PASSWORD\nD [UnifiedAuth] UAuth: finished loading. statusCode=200 state=LoginCredential")
+            == BattleNetAuthStage.InvalidPassword, "INVALID_PASSWORD must not be overwritten by subsequent LoginCredential reload.");
         Assert(BattleNetAutoLogin.ParseLogChunk("D [UnifiedAuth] UAuth: web login complete, beginning connection.")
             == BattleNetAuthStage.Completed, "Expected Completed.");
     }
@@ -525,13 +529,16 @@ internal static class TestRunner
             string path = Path.Combine(dir, "vault.bin");
             using (var s = new VaultSession { Mode = UnlockMode.WindowsDpapi })
             {
-                Assert(s.Settings.AutoSubmitBattleNetLogin, "Expected AutoSubmitBattleNetLogin default true.");
-                s.Settings.AutoSubmitBattleNetLogin = false;
+                Assert(!s.Settings.AutoSubmitBattleNetLogin, "Expected AutoSubmitBattleNetLogin default false (opt-in).");
+                Assert(!s.Settings.PrefillBattleNetEmail, "Expected PrefillBattleNetEmail default false (opt-in).");
+                s.Settings.AutoSubmitBattleNetLogin = true;
+                s.Settings.PrefillBattleNetEmail = true;
                 VaultStore.Save(path, s);
             }
 
             using var loaded = VaultStore.Load(path, ReadOnlySpan<byte>.Empty);
-            Assert(!loaded.Settings.AutoSubmitBattleNetLogin, "AutoSubmitBattleNetLogin = false was not persisted.");
+            Assert(loaded.Settings.AutoSubmitBattleNetLogin, "AutoSubmitBattleNetLogin = true was not persisted.");
+            Assert(loaded.Settings.PrefillBattleNetEmail, "PrefillBattleNetEmail = true was not persisted.");
         }
         finally
         {
