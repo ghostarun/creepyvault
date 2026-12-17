@@ -263,7 +263,8 @@ internal sealed class SettingsDialog : Form
     public UnlockMode ChosenMode => _modeBox.SelectedIndex switch
     {
         0 => UnlockMode.PassphraseAndDpapi,
-        1 => UnlockMode.MasterPassphrase,
+        1 => UnlockMode.PinAndDpapi,
+        2 => UnlockMode.MasterPassphrase,
         _ => UnlockMode.WindowsDpapi
     };
 
@@ -309,14 +310,16 @@ internal sealed class SettingsDialog : Form
         };
         _modeBox.Items.AddRange([
             "Passphrase + Windows DPAPI (Double-Locked)",
+            "PIN + Windows DPAPI (4–12 digits · Quick Unlock)",
             "Master Passphrase Only (PBKDF2-SHA256 + AES-256-GCM)",
             "Windows DPAPI Only (Zero-Password · Current Windows User)"
         ]);
         _modeBox.SelectedIndex = session.Mode switch
         {
             UnlockMode.PassphraseAndDpapi => 0,
-            UnlockMode.MasterPassphrase => 1,
-            _ => 2
+            UnlockMode.PinAndDpapi => 1,
+            UnlockMode.MasterPassphrase => 2,
+            _ => 3
         };
         Controls.Add(_modeBox);
 
@@ -451,35 +454,59 @@ internal sealed class SettingsDialog : Form
 
     private void UpdatePassphraseControls()
     {
-        bool needsPass = ChosenMode != UnlockMode.WindowsDpapi;
-        bool switchingFromDpapi = _originalMode == UnlockMode.WindowsDpapi && needsPass;
-        _newPass.Enabled = needsPass;
-        _confirmPass.Enabled = needsPass;
-        _passHint.Text = !needsPass
+        bool needsSecret = ChosenMode != UnlockMode.WindowsDpapi;
+        bool isPin = ChosenMode == UnlockMode.PinAndDpapi;
+        bool mustEnterNew = needsSecret && (_originalMode == UnlockMode.WindowsDpapi || (_originalMode == UnlockMode.PinAndDpapi) != isPin);
+        _newPass.Enabled = needsSecret;
+        _confirmPass.Enabled = needsSecret;
+        _newPass.MaxLength = isPin ? 12 : 256;
+        _confirmPass.MaxLength = isPin ? 12 : 256;
+        _newPass.PlaceholderText = isPin ? "PIN (4–12 digits)" : "New passphrase (min 8 chars)";
+        _confirmPass.PlaceholderText = isPin ? "Confirm PIN" : "Confirm passphrase";
+        _passHint.Text = !needsSecret
             ? "Zero-password mode: encrypted with Windows DPAPI (bound to this Windows user)"
-            : switchingFromDpapi
-                ? "Set a Master Passphrase (required when leaving DPAPI-only mode)"
-                : "New Passphrase (leave blank to keep current passphrase)";
+            : isPin
+                ? (mustEnterNew ? "Set a 4–12 digit PIN (required for PIN + DPAPI mode)" : "New PIN (4–12 digits, leave blank to keep current PIN)")
+                : (mustEnterNew ? "Set a Master Passphrase (min 8 chars)" : "New Passphrase (leave blank to keep current passphrase)");
     }
 
     private void ValidateAndClose()
     {
-        bool needsPass = ChosenMode != UnlockMode.WindowsDpapi;
-        bool switchingFromDpapi = _originalMode == UnlockMode.WindowsDpapi && needsPass;
+        bool needsSecret = ChosenMode != UnlockMode.WindowsDpapi;
+        bool isPin = ChosenMode == UnlockMode.PinAndDpapi;
+        bool mustEnterNew = needsSecret && (_originalMode == UnlockMode.WindowsDpapi || (_originalMode == UnlockMode.PinAndDpapi) != isPin);
 
-        if (needsPass && (!string.IsNullOrEmpty(_newPass.Text) || switchingFromDpapi))
+        if (needsSecret && (!string.IsNullOrEmpty(_newPass.Text) || mustEnterNew))
         {
-            if (_newPass.Text.Length < 8)
+            if (isPin)
             {
-                MessageBox.Show(this, "Use at least 8 characters for the master passphrase.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                _newPass.Focus();
-                return;
+                if (!VaultStore.IsValidPin(_newPass.Text))
+                {
+                    MessageBox.Show(this, "PIN must be 4–12 digits (numbers 0–9 only).", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _newPass.Focus();
+                    return;
+                }
+                if (_newPass.Text != _confirmPass.Text)
+                {
+                    MessageBox.Show(this, "PINs do not match.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _confirmPass.Focus();
+                    return;
+                }
             }
-            if (_newPass.Text != _confirmPass.Text)
+            else
             {
-                MessageBox.Show(this, "Passphrases do not match.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                _confirmPass.Focus();
-                return;
+                if (_newPass.Text.Length < 8)
+                {
+                    MessageBox.Show(this, "Use at least 8 characters for the master passphrase.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _newPass.Focus();
+                    return;
+                }
+                if (_newPass.Text != _confirmPass.Text)
+                {
+                    MessageBox.Show(this, "Passphrases do not match.", "CreepyVault", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _confirmPass.Focus();
+                    return;
+                }
             }
         }
 

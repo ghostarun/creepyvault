@@ -10,7 +10,8 @@ internal enum UnlockMode : byte
 {
     MasterPassphrase = 1,
     WindowsDpapi = 2,
-    PassphraseAndDpapi = 3
+    PassphraseAndDpapi = 3,
+    PinAndDpapi = 4
 }
 
 internal enum AccountPlatform
@@ -145,14 +146,21 @@ internal static class VaultStore
         return mode;
     }
 
+    public static bool IsValidPin(string? pin) =>
+        !string.IsNullOrEmpty(pin) && pin.Length >= 4 && pin.Length <= 12 && pin.All(char.IsAsciiDigit);
+
     public static void Save(string path, VaultSession session)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-        if ((session.Mode == UnlockMode.MasterPassphrase || session.Mode == UnlockMode.PassphraseAndDpapi) &&
+        if ((session.Mode == UnlockMode.MasterPassphrase ||
+             session.Mode == UnlockMode.PassphraseAndDpapi ||
+             session.Mode == UnlockMode.PinAndDpapi) &&
             session.GetPassphraseUtf8().IsEmpty)
         {
-            throw new InvalidOperationException("A master passphrase is required for this unlock mode.");
+            throw new InvalidOperationException(session.Mode == UnlockMode.PinAndDpapi
+                ? "A 4–12 digit PIN is required for this unlock mode."
+                : "A master passphrase is required for this unlock mode.");
         }
 
         byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
@@ -279,10 +287,10 @@ internal static class VaultStore
                     throw new CryptographicException("Unexpected DPAPI key length.");
                 dpapiRawSecret.CopyTo(aesKey, 0);
             }
-            else // PassphraseAndDpapi
+            else // PassphraseAndDpapi or PinAndDpapi
             {
                 if (passphraseUtf8.IsEmpty || wrappedKey.IsEmpty || iterations < 100_000)
-                    throw new CryptographicException("Passphrase and Windows DPAPI credentials are both required.");
+                    throw new CryptographicException("PIN/passphrase and Windows DPAPI credentials are both required.");
                 dpapiRawSecret = Win32Dpapi.Unprotect(wrappedKey, DpapiEntropy);
                 if (dpapiRawSecret.Length != KeySize)
                     throw new CryptographicException("Unexpected DPAPI key length.");

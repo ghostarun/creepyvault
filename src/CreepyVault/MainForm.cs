@@ -24,6 +24,7 @@ internal sealed class MainForm : Form
 
     // Setup controls
     private RadioButton _setupBoth = null!;
+    private RadioButton _setupPin = null!;
     private RadioButton _setupPass = null!;
     private RadioButton _setupDpapi = null!;
     private TextBox _setupPassInput = null!;
@@ -116,7 +117,7 @@ internal sealed class MainForm : Form
         _setupPanel = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Bg, Visible = false };
         var card = new Panel
         {
-            Size = new Size(500, 390),
+            Size = new Size(500, 418),
             BackColor = UiTheme.Surface,
             Padding = new Padding(26)
         };
@@ -131,37 +132,44 @@ internal sealed class MainForm : Form
         modeHdr.Location = new Point(26, 82);
 
         _setupBoth = new RadioButton { Text = "Master Passphrase + Windows DPAPI (Double-Locked)", Location = new Point(26, 104), AutoSize = true, Checked = true, ForeColor = UiTheme.Text };
-        _setupPass = new RadioButton { Text = "Master Passphrase Only (PBKDF2-SHA256 + AES-256-GCM)", Location = new Point(26, 130), AutoSize = true, ForeColor = UiTheme.Text };
-        _setupDpapi = new RadioButton { Text = "Windows DPAPI Only (Zero-Password · Instant Open)", Location = new Point(26, 156), AutoSize = true, ForeColor = UiTheme.Text };
+        _setupPin = new RadioButton { Text = "PIN + Windows DPAPI (4–12 digits · Quick Unlock)", Location = new Point(26, 130), AutoSize = true, ForeColor = UiTheme.Text };
+        _setupPass = new RadioButton { Text = "Master Passphrase Only (PBKDF2-SHA256 + AES-256-GCM)", Location = new Point(26, 156), AutoSize = true, ForeColor = UiTheme.Text };
+        _setupDpapi = new RadioButton { Text = "Windows DPAPI Only (Zero-Password · Instant Open)", Location = new Point(26, 182), AutoSize = true, ForeColor = UiTheme.Text };
 
         _setupPassInput = UiTheme.MakeTextBox(password: true, placeholder: "Master passphrase (min 8 characters)");
-        _setupPassInput.SetBounds(26, 194, 444, 28);
+        _setupPassInput.SetBounds(26, 220, 444, 28);
         _setupConfirmInput = UiTheme.MakeTextBox(password: true, placeholder: "Confirm master passphrase");
-        _setupConfirmInput.SetBounds(26, 232, 444, 28);
+        _setupConfirmInput.SetBounds(26, 258, 444, 28);
 
         EventHandler togglePass = (_, _) =>
         {
-            bool needsPass = !_setupDpapi.Checked;
-            _setupPassInput.Enabled = needsPass;
-            _setupConfirmInput.Enabled = needsPass;
-            if (!needsPass) { _setupPassInput.Clear(); _setupConfirmInput.Clear(); }
+            bool needsSecret = !_setupDpapi.Checked;
+            bool isPin = _setupPin.Checked;
+            _setupPassInput.Enabled = needsSecret;
+            _setupConfirmInput.Enabled = needsSecret;
+            _setupPassInput.MaxLength = isPin ? 12 : 256;
+            _setupConfirmInput.MaxLength = isPin ? 12 : 256;
+            _setupPassInput.PlaceholderText = isPin ? "PIN (4–12 digits)" : "Master passphrase (min 8 characters)";
+            _setupConfirmInput.PlaceholderText = isPin ? "Confirm PIN (4–12 digits)" : "Confirm master passphrase";
+            if (!needsSecret || isPin) { _setupPassInput.Clear(); _setupConfirmInput.Clear(); }
         };
         _setupBoth.CheckedChanged += togglePass;
+        _setupPin.CheckedChanged += togglePass;
         _setupPass.CheckedChanged += togglePass;
         _setupDpapi.CheckedChanged += togglePass;
 
         _setupError = UiTheme.MakeLabel("", font: UiTheme.SmallFont);
         _setupError.ForeColor = UiTheme.AccentHover;
-        _setupError.Location = new Point(26, 268);
+        _setupError.Location = new Point(26, 294);
 
         var createBtn = UiTheme.MakeButton("Create Encrypted Vault", primary: true, width: 444, height: 36);
-        createBtn.Location = new Point(26, 298);
+        createBtn.Location = new Point(26, 324);
         createBtn.Click += (_, _) => CreateVaultFromSetup();
 
         var foot = UiTheme.MakeLabel("Stored locally at %LOCALAPPDATA%\\CreepyVault\\vault.bin", muted: true, font: UiTheme.SmallFont);
-        foot.Location = new Point(26, 348);
+        foot.Location = new Point(26, 374);
 
-        card.Controls.AddRange([title, sub, modeHdr, _setupBoth, _setupPass, _setupDpapi, _setupPassInput, _setupConfirmInput, _setupError, createBtn, foot]);
+        card.Controls.AddRange([title, sub, modeHdr, _setupBoth, _setupPin, _setupPass, _setupDpapi, _setupPassInput, _setupConfirmInput, _setupError, createBtn, foot]);
         _setupPanel.Controls.Add(card);
         _setupPanel.Resize += (_, _) => CenterControl(card, _setupPanel);
         Controls.Add(_setupPanel);
@@ -341,12 +349,28 @@ internal sealed class MainForm : Form
         _setupError.Text = string.Empty;
         UnlockMode mode = _setupBoth.Checked
             ? UnlockMode.PassphraseAndDpapi
-            : _setupPass.Checked ? UnlockMode.MasterPassphrase : UnlockMode.WindowsDpapi;
+            : _setupPin.Checked
+                ? UnlockMode.PinAndDpapi
+                : _setupPass.Checked ? UnlockMode.MasterPassphrase : UnlockMode.WindowsDpapi;
 
         byte[] passUtf8 = Array.Empty<byte>();
         try
         {
-            if (mode != UnlockMode.WindowsDpapi)
+            if (mode == UnlockMode.PinAndDpapi)
+            {
+                if (!VaultStore.IsValidPin(_setupPassInput.Text))
+                {
+                    _setupError.Text = "PIN must be 4–12 digits (numbers 0–9 only).";
+                    return;
+                }
+                if (_setupPassInput.Text != _setupConfirmInput.Text)
+                {
+                    _setupError.Text = "PINs do not match.";
+                    return;
+                }
+                passUtf8 = Encoding.UTF8.GetBytes(_setupPassInput.Text);
+            }
+            else if (mode != UnlockMode.WindowsDpapi)
             {
                 if (_setupPassInput.Text.Length < 8)
                 {
@@ -395,7 +419,10 @@ internal sealed class MainForm : Form
         _unlockPassInput.Clear();
         _unlockError.Text = message ?? string.Empty;
         bool needsPass = _detectedVaultMode != UnlockMode.WindowsDpapi;
+        bool isPin = _detectedVaultMode == UnlockMode.PinAndDpapi;
         _unlockPassInput.Visible = needsPass;
+        _unlockPassInput.MaxLength = isPin ? 12 : 256;
+        _unlockPassInput.PlaceholderText = isPin ? "Enter PIN (4–12 digits)" : "Enter master passphrase";
         _unlockSubmitBtn.Text = needsPass ? "Unlock Vault" : "Unlock with Windows Account";
         _unlockModeLabel.Text = $"Unlock Mode: {FormatMode(_detectedVaultMode)}";
 
@@ -431,9 +458,12 @@ internal sealed class MainForm : Form
         }
         catch (CryptographicException)
         {
+            if (_detectedVaultMode == UnlockMode.PinAndDpapi) Thread.Sleep(500);
             _unlockError.Text = _detectedVaultMode == UnlockMode.WindowsDpapi
                 ? "Windows DPAPI decryption failed for this Windows user."
-                : "Incorrect passphrase or corrupted vault.";
+                : _detectedVaultMode == UnlockMode.PinAndDpapi
+                    ? "Incorrect PIN or corrupted vault."
+                    : "Incorrect passphrase or corrupted vault.";
             _unlockPassInput.Focus();
         }
         catch (Exception ex)
@@ -1022,6 +1052,7 @@ internal sealed class MainForm : Form
         UnlockMode.MasterPassphrase => "Master Passphrase",
         UnlockMode.WindowsDpapi => "Windows DPAPI",
         UnlockMode.PassphraseAndDpapi => "Passphrase + DPAPI",
+        UnlockMode.PinAndDpapi => "PIN + DPAPI",
         _ => "Unknown"
     };
 

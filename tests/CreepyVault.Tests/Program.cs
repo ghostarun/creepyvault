@@ -22,6 +22,8 @@ internal static class TestRunner
         Run("Vault round-trip: Master Passphrase (AES-256-GCM + PBKDF2)", () => TestVaultRoundTrip(UnlockMode.MasterPassphrase, "CreepyWatch-Pass!99"));
         Run("Vault round-trip: Windows DPAPI (Zero-Password)", () => TestVaultRoundTrip(UnlockMode.WindowsDpapi, null));
         Run("Vault round-trip: Passphrase + Windows DPAPI (Double-Locked)", () => TestVaultRoundTrip(UnlockMode.PassphraseAndDpapi, "DoubleLock#2026"));
+        Run("Vault round-trip: PIN + Windows DPAPI (4–12 digits)", () => TestVaultRoundTrip(UnlockMode.PinAndDpapi, "482910"));
+        Run("PIN validation enforces 4–12 ASCII digits only", TestPinValidation);
         Run("Vault rejects wrong passphrase", TestWrongPassphraseRejected);
         Run("Vault AAD rejects header mode tampering", TestHeaderTamperingRejected);
         Run("Vault GCM rejects ciphertext bit-flip", TestCiphertextTamperingRejected);
@@ -162,6 +164,16 @@ internal static class TestRunner
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    private static void TestPinValidation()
+    {
+        Assert(!VaultStore.IsValidPin(""), "Empty PIN must be rejected.");
+        Assert(!VaultStore.IsValidPin("123"), "3-digit PIN must be rejected.");
+        Assert(VaultStore.IsValidPin("1234"), "4-digit PIN must be accepted.");
+        Assert(VaultStore.IsValidPin("123456789012"), "12-digit PIN must be accepted.");
+        Assert(!VaultStore.IsValidPin("1234567890123"), "13-digit PIN must be rejected.");
+        Assert(!VaultStore.IsValidPin("12a4"), "Non-digit PIN must be rejected.");
     }
 
     private static void TestWrongPassphraseRejected()
