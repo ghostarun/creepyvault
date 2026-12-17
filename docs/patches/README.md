@@ -6,6 +6,7 @@ This directory stores detailed per-version engineering patch logs for every **Cr
 
 | Version | Date | Scope | Git Tag | Patch Log |
 | :---: | :---: | :--- | :---: | :--- |
+| **v1.3.0** | 2026-12-17 | Friend-Ready Hardening Pass: Critic Council P0/P1 Fixes, .NET 10 LTS, Safe Opt-In Defaults & Riot Clipboard-Only | `v1.3.0` | [v1.3.0-friend-ready-hardening.md](./v1.3.0-friend-ready-hardening.md) |
 | **v1.2.0** | 2026-12-17 | Opt-In Riot Client Auto-Login & Critic Council P0 Clipboard/Fallback Fixes | `v1.2.0` | [v1.2.0-riot-auto-login-and-p0-fixes.md](./v1.2.0-riot-auto-login-and-p0-fixes.md) |
 | **v1.1.2** | 2026-12-17 | Fix Riot Client Clean Close & Relaunch (`Riot Client.exe` Process Name) | `v1.1.2` | [v1.1.2-riot-client-process-close.md](./v1.1.2-riot-client-process-close.md) |
 | **v1.1.1** | 2026-12-17 | Fix Back-to-Back Battle.net Log Snapshot Race, UI-Thread Focus & Multi-Monitor Click Precision | `v1.1.1` | [v1.1.1-bnet-log-snapshot-and-focus-fix.md](./v1.1.1-bnet-log-snapshot-and-focus-fix.md) |

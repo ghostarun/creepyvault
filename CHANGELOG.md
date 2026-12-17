@@ -12,6 +12,26 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.3.0] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.3.0-friend-ready-hardening.md`](./docs/patches/v1.3.0-friend-ready-hardening.md) · **Git tag:** `v1.3.0`
+
+### Changed
+- **Target Framework (`.NET 10 LTS`):** Switched `CreepyVault` and `CreepyVault.Tests` from `net11.0-windows` to `net10.0-windows` for wider friend compatibility.
+- **Safe Opt-In Defaults (`Vault.cs`, `Dialogs.cs`):** Battle.net `SavedAccountNames` email prefill and Battle.net auto-submit now default to **OFF** (opt-in in Settings).
+- **Riot Client Clipboard-Only:** Removed blind `RiotAutoLogin.cs` per Opus max Critic Council audit; Riot Client uses clean launcher cycling + explicit `Copy Login` / `Copy Pass`. Added `LeagueClientUx` to the preflight game guard (`LauncherGuard.cs`).
+- **Honest Documentation (`README.md`):** Clarified exact memory-wiping scope (owned `byte[]` buffers vs WinForms/GC strings), SmartScreen unsigned-binary expectations, and `.NET 10` Desktop Runtime prerequisite.
+
+### Fixed
+- **Battle.net Auto-Login Safety (`BattleNetAutoLogin.cs`):** Refuses cached password-first screens (never submits into an unverified account), re-verifies `"Battle.net Login"` foreground focus before every `Ctrl+A` / `Ctrl+V` / `Enter`, prioritizes `INVALID_PASSWORD` / `Completed` / `Authenticator` over subsequent reload lines in `ParseLogChunk`, returns `Ok=false` on unconfirmed timeout, and scales `MinExpandedLoginHeight` by `GetDpiForWindow`.
+- **Modal Auto-Lock & Startup DPAPI View (`MainForm.cs`):** `LockVault` now cleanly closes any open modal dialog (`Add`/`Edit`/`Settings`) and checks session identity after dialog close; `PrepareUnlockView` shows `_unlockPanel` before attempting auto-DPAPI unlock so errors are always visible.
+- **Release Provenance (`scripts/build-release.ps1`):** Auto-reads `<Version>` from `CreepyVault.csproj` and builds from committed source (`bbc2e0f`).
+
+### Verification
+- `.\scripts\build-release.ps1`: **`19/19` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.2.0] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.2.0-riot-auto-login-and-p0-fixes.md`](./docs/patches/v1.2.0-riot-auto-login-and-p0-fixes.md) · **Git tag:** `v1.2.0`
