@@ -12,6 +12,19 @@ This project follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PA
 
 ---
 
+## [1.4.4] — 2026-12-17
+
+**Patch log:** [`docs/patches/v1.4.4-riot-enter-submit-fallback.md`](./docs/patches/v1.4.4-riot-enter-submit-fallback.md) · **Git tag:** `v1.4.4`
+
+### Fixed
+- **Riot Submit Fallback (`RiotUiaLogin.cs`):** Live UIA testing showed Riot's React Sign In arrow button can re-render after `ValuePattern.SetValue`; added verified-foreground `passEl.SetFocus()` + `Enter` submit fallback right after UIA `InvokePattern` so **Safe Switch** reliably submits on Riot Client.
+
+### Verification
+- Live Riot UIA probe: verified Sign In fields (`username` + `password`), `ValuePattern.SetValue` fill, and submit-button re-render behavior.
+- `.\scripts\build-release.ps1`: **`19/19` PASS**, `0` network references, updated `release/CreepyVault.exe` & `release/SHA256SUMS.txt`.
+
+---
+
 ## [1.4.3] — 2026-12-17
 
 **Patch log:** [`docs/patches/v1.4.3-riot-uia-auto-signout.md`](./docs/patches/v1.4.3-riot-uia-auto-signout.md) · **Git tag:** `v1.4.3`

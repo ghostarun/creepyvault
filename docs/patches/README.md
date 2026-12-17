@@ -6,6 +6,7 @@ This directory stores detailed per-version engineering patch logs for every **Cr
 
 | Version | Date | Scope | Git Tag | Patch Log |
 | :---: | :---: | :--- | :---: | :--- |
+| **v1.4.4** | 2026-12-17 | Add UIA `password.SetFocus()` + `Enter` Submit Fallback for Riot Client | `v1.4.4` | [v1.4.4-riot-enter-submit-fallback.md](./v1.4.4-riot-enter-submit-fallback.md) |
 | **v1.4.3** | 2026-12-17 | Pure-UIA Riot Client Auto Sign Out via Profile Menu Before Autofill | `v1.4.3` | [v1.4.3-riot-uia-auto-signout.md](./v1.4.3-riot-uia-auto-signout.md) |
 | **v1.4.2** | 2026-12-17 | Remove `Ctrl+Alt+R` Global Hotkey; Trigger Riot UIA Directly via Safe Switch | `v1.4.2` | [v1.4.2-riot-safe-switch-only.md](./v1.4.2-riot-safe-switch-only.md) |
 | **v1.4.1** | 2026-12-17 | Riot UIA `InvokePattern` Submit & Auto-Focus on Safe Switch | `v1.4.1` | [v1.4.1-riot-uia-submit-and-focus.md](./v1.4.1-riot-uia-submit-and-focus.md) |
